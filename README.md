@@ -42,6 +42,24 @@ python client.py
 
 The client lists the server's boards, then lets you claim, move and comment, the same menu as `demo.py`'s interactive mode. Every action is a request to the server, and rejected actions print `Rejected: ...` so you can keep going. If the server is not running, too slow (5 seconds), or closes the connection, the client prints one clear `Error: ...` line and exits. Both accept `--host` and `--port` (default `127.0.0.1:5050`).
 
+### M3: load test and race demo
+
+Start the server, then run the load test in another terminal:
+
+```
+python server.py
+python load_test.py
+```
+
+`load_test.py` starts 25 clients at the same moment, twice. First they all claim the same item, so exactly one may win. Then they each move a different item into a column with room for 5, so exactly 5 may succeed. It counts successes and rejections, reads the board back from the server, checks the saved state matches what each client was told and that no rule is broken, and prints `Result: PASS` or `FAIL`. It uses its own "Load Test Board" (`data/load_test_board.json`), so the real boards are never changed. Options: `--clients N` (at least 20), `--runs N`, `--host`, `--port`.
+
+To see the race the locks prevent, start the server with the locks off and repeat the test:
+
+```
+python server.py --no-lock
+python load_test.py --runs 10
+```
+
 Run all tests with `python -m unittest discover tests`.
 
 ## Files
@@ -59,6 +77,9 @@ Run all tests with `python -m unittest discover tests`.
 | `tests/test_client.py` | M2: 7 tests for the client and the safe save | [client.md](Files/Concept_Maps/client.md) |
 | `data/` | M2: the server's board files, one JSON file per board | |
 | `tests/test_protocol.py` | M2: 21 tests for the protocol, claim workflow, and history check | [protocol.md](Files/Concept_Maps/protocol.md) |
+| `load_test.py` | M3: 25 clients at once, conflicting claims and moves, then checks the saved board and prints PASS or FAIL | [load_test.md](Files/Concept_Maps/load_test.md) |
+| `data/load_test_board.json` | M3: the load test's own board (30 test users, a 5-slot column) | [load_test.md](Files/Concept_Maps/load_test.md) |
+| `tests/test_load_test.py` | M3: 9 tests for the load test, including 25 real clients against a threaded server with locks | [load_test.md](Files/Concept_Maps/load_test.md) |
 
 ## Protocol (M2)
 
@@ -122,6 +143,36 @@ All fields are text except `item`, which is an object in the same format as an i
 | `InvalidBoardError` | An empty comment, or the server could not save | Connection stays open |
 
 Every error inherits from `GiraffeError`, so one bad request never stops the server.
+
+## Load test results (M3)
+
+TODO (team): run against the final `server.py` and paste the last lines here.
+
+| Server | Command | Result |
+|---|---|---|
+| Locks on | `python server.py`, then `python load_test.py --runs 10` | TODO: "Invariant held in _ of 10 runs" |
+| Locks off | `python server.py --no-lock`, then `python load_test.py --runs 10` | TODO: "Invariant held in _ of 10 runs; broken in _" |
+
+While building the load test against copies of the M2 server, the results were: one client at a time, all 25 clients timed out; threads with no lock, the invariant broke in 10 of 10 runs (up to 5 clients won the same claim, and successful moves were lost); threads with one lock per board, it held in 10 of 10 runs.
+
+## M3 concept map
+
+Organized by the six required M3 concepts (M3-R1 to M3-R6) in the project guide. The M2 and M1 concept maps below still describe the protocol and the domain classes.
+
+| Concept | Where (file: lines) | Why it is needed here |
+|---|---|---|
+| M3-R1 · Concurrent server, a thread per client | TODO (Ayush: server.py) | |
+| M3-R2 · Lock per board around each check-then-change | TODO (Ayush: server.py) | |
+| M3-R2 · Critical sections and why each needs protection | TODO (Ayush: server.py; README "Critical sections") | |
+| M3-R3 · Saving under the lock, temp file then `os.replace` | TODO (Ayush: server.py; Prithvi: board.py) | |
+| M3-R4 · 20+ clients at the same moment | load_test.py: 47-48, 116-146 | Each client has its own thread and TCP connection and waits at a `threading.Barrier` until all 25 have connected, so every request leaves at the same moment. Without the barrier, clients would start one after another and a race could hide. |
+| M3-R4 · Conflicting operations | load_test.py: 170-199, 202-239 | Test 1: 25 clients claim the same item, so exactly one may succeed (one owner per item). Test 2: 25 clients move different items into "Slots" (limit 5), so exactly 5 may succeed (no column over its limit). These are the two rules from our M0 invariant. |
+| M3-R4 · Saved state matches the successful operations | load_test.py: 191-197, 230-237 | The script reads the board back and compares it with each client's reply. The saved owner must be the one winner, and every move reported as successful must be saved. A lost update, where a client was told "ok" but its change was overwritten, fails here. |
+| M3-R4 · Invariant still holds | load_test.py: 153-163 | `check_board_rules()` checks the whole saved board: no limited column over its limit, and every owner is a member. |
+| M3-R4 · Counts and a clear PASS or FAIL | load_test.py: 56-95, 256-289, 328 | Prints successes, rejections by error name, every check, and `Result: PASS` or `FAIL`, and exits 0 only on PASS. |
+| M3-R5 · Depth: reproducing the race | load_test.py: 266-267, 292-328; server.py `--no-lock`: TODO (Ayush) | With the locks off, `--runs 10` shows how often the invariant breaks; with them on, it holds every time. Races depend on timing and don't appear every run, so we report the count. |
+| M3-R6 · Final README | TODO (Prithvi) | |
+| Optional · Tests for the load test | tests/test_load_test.py: 1-152 | Unit tests for the counting and checks, plus 25 real clients against a threaded server with locks, which must PASS twice and leave no temp files. |
 
 ## M2 concept map
 
@@ -296,6 +347,9 @@ classDiagram
 | M2 `protocol.py`, `tests/test_protocol.py`, README protocol section, history check in `items.py` | Bhuvana Kanakam | Claude helped structure the code, tests and documentation |
 | M2 `server.py` | Ayush Jain | ChatGPT helped draft the server and test request handling |
 | M2 `client.py`, `tests/test_client.py`, safe save in `board.py` | Prithvi Sunilkumar | Claude helped draft the code, tests and concept map |
+| M3 `load_test.py`, `tests/test_load_test.py`, `data/load_test_board.json`, load test README sections | Bhuvana Kanakam | Claude helped structure the code, tests and documentation |
+| M3 threaded server, locks, `--no-lock` | Ayush Jain | TODO |
+| M3 final README | Prithvi Sunilkumar | TODO |
 | Concept maps | Each person wrote the map for their own code | As listed above |
 
 ## AI use
@@ -307,4 +361,5 @@ classDiagram
 - **M2 server.py (Ayush):** ChatGPT helped draft the server and test request handling.
 - **M2 client.py, tests/test_client.py, safe save and client.md (Prithvi):** Claude helped draft the code, the tests and the documentation. Reviewed, run against a test server, and explainable by the author.
 - **M2 protocol.py, tests, README protocol section and the history check (Bhuvana):** Claude helped structure the code, the tests and the documentation. Reviewed, tested and explainable by the author.
+- **M3 load_test.py, tests/test_load_test.py and load_test.md (Bhuvana):** Claude helped structure the code, the tests and the documentation. Reviewed, run against threaded servers with and without locks, and explainable by the author.
 - **README and concept map consistency (Bhuvana, Ayush):** Claude and ChatGPT helped align all four concept maps and this README with the project guide's required concepts and checked every line reference against the code.

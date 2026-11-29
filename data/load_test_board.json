@@ -1,0 +1,140 @@
+{
+  "name": "Load Test Board",
+  "users": [
+    {
+      "user_id": "tester01",
+      "name": "Tester 01"
+    },
+    {
+      "user_id": "tester02",
+      "name": "Tester 02"
+    },
+    {
+      "user_id": "tester03",
+      "name": "Tester 03"
+    },
+    {
+      "user_id": "tester04",
+      "name": "Tester 04"
+    },
+    {
+      "user_id": "tester05",
+      "name": "Tester 05"
+    },
+    {
+      "user_id": "tester06",
+      "name": "Tester 06"
+    },
+    {
+      "user_id": "tester07",
+      "name": "Tester 07"
+    },
+    {
+      "user_id": "tester08",
+      "name": "Tester 08"
+    },
+    {
+      "user_id": "tester09",
+      "name": "Tester 09"
+    },
+    {
+      "user_id": "tester10",
+      "name": "Tester 10"
+    },
+    {
+      "user_id": "tester11",
+      "name": "Tester 11"
+    },
+    {
+      "user_id": "tester12",
+      "name": "Tester 12"
+    },
+    {
+      "user_id": "tester13",
+      "name": "Tester 13"
+    },
+    {
+      "user_id": "tester14",
+      "name": "Tester 14"
+    },
+    {
+      "user_id": "tester15",
+      "name": "Tester 15"
+    },
+    {
+      "user_id": "tester16",
+      "name": "Tester 16"
+    },
+    {
+      "user_id": "tester17",
+      "name": "Tester 17"
+    },
+    {
+      "user_id": "tester18",
+      "name": "Tester 18"
+    },
+    {
+      "user_id": "tester19",
+      "name": "Tester 19"
+    },
+    {
+      "user_id": "tester20",
+      "name": "Tester 20"
+    },
+    {
+      "user_id": "tester21",
+      "name": "Tester 21"
+    },
+    {
+      "user_id": "tester22",
+      "name": "Tester 22"
+    },
+    {
+      "user_id": "tester23",
+      "name": "Tester 23"
+    },
+    {
+      "user_id": "tester24",
+      "name": "Tester 24"
+    },
+    {
+      "user_id": "tester25",
+      "name": "Tester 25"
+    },
+    {
+      "user_id": "tester26",
+      "name": "Tester 26"
+    },
+    {
+      "user_id": "tester27",
+      "name": "Tester 27"
+    },
+    {
+      "user_id": "tester28",
+      "name": "Tester 28"
+    },
+    {
+      "user_id": "tester29",
+      "name": "Tester 29"
+    },
+    {
+      "user_id": "tester30",
+      "name": "Tester 30"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Waiting",
+      "limit": null
+    },
+    {
+      "name": "Slots",
+      "limit": 5
+    },
+    {
+      "name": "Done",
+      "limit": null
+    }
+  ],
+  "items": []
+}

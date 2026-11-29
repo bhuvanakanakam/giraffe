@@ -9,7 +9,7 @@ Part of: M2 Networked
 What lives here:
   - BoardStore: board loading, request handling, and saves
   - RequestHandler: JSON requests and replies over TCP
-  - GiraffeServer: one client connection at a time
+  - GiraffeServer: one thread per client connection
 
 AI Use: ChatGPT helped draft the server and test request handling.
 Cited in the README.
@@ -18,8 +18,10 @@ Cited in the README.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import socketserver
+import threading
 from copy import deepcopy
 from pathlib import Path
 
@@ -56,6 +58,9 @@ class BoardStore:
                 raise DuplicateIDError(f"Duplicate board name: {board.name!r}")
             self.boards[board.name] = board
             self.paths[board.name] = path
+        # One independent lock per board. Requests for different boards can
+        # proceed concurrently, but each board update is serialized.
+        self.locks = {name: threading.Lock() for name in self.boards}
 
     def handle_request(self, message: dict) -> dict:
         """Validate a request and return the data for its success reply."""
@@ -66,46 +71,48 @@ class BoardStore:
         name = fields["board"]
         if name not in self.boards:
             raise NotFoundError(f"Board {name!r} does not exist")
-        board = self.boards[name]
-        if action == "get_board":
-            return protocol.ok_response(protocol.board_to_dict(board))
+        with self.locks[name]:
+            board = self.boards[name]
+            if action == "get_board":
+                return protocol.ok_response(protocol.board_to_dict(board))
 
-        # Change a copy first. If saving fails, the next client should still
-        # see the old board.
-        updated = deepcopy(board)
-        if action == "add_item":
-            item_data = fields["item"]
-            # Check the text fields before handing the dict to item_from_dict().
-            # A list in "kind", for example, would break the item lookup.
-            if not isinstance(item_data.get("description", ""), str):
-                raise InvalidItemError("item description must be text")
-            for field in ("kind", "stage", "owner"):
-                value = item_data.get(field)
-                if value is not None and not isinstance(value, str):
-                    raise InvalidItemError(f"item {field} must be text")
-            item = item_from_dict(item_data)
-            updated.add_item(item)
-            item_id = item.item_id
-        else:
-            item_id = fields["item_id"]
-            if action == "claim":
-                updated.claim(item_id, fields["user_id"])
-            elif action == "move":
-                updated.move(item_id, fields["stage"])
-            elif action == "add_comment":
-                updated.add_comment(item_id, fields["text"])
+            # The lock covers the complete read-modify-save-swap sequence.
+            # If saving fails, the next client still sees the old board.
+            updated = deepcopy(board)
+            if action == "add_item":
+                item_data = fields["item"]
+                # Check the text fields before handing the dict to
+                # item_from_dict(). A list in "kind", for example, would
+                # break the item lookup.
+                if not isinstance(item_data.get("description", ""), str):
+                    raise InvalidItemError("item description must be text")
+                for field in ("kind", "stage", "owner"):
+                    value = item_data.get(field)
+                    if value is not None and not isinstance(value, str):
+                        raise InvalidItemError(f"item {field} must be text")
+                item = item_from_dict(item_data)
+                updated.add_item(item)
+                item_id = item.item_id
+            else:
+                item_id = fields["item_id"]
+                if action == "claim":
+                    updated.claim(item_id, fields["user_id"])
+                elif action == "move":
+                    updated.move(item_id, fields["stage"])
+                elif action == "add_comment":
+                    updated.add_comment(item_id, fields["text"])
 
-        response = protocol.ok_response(updated.get_item(item_id).to_dict())
-        # The reply has to fit in one protocol message. Check that before
-        # saving so we don't write a change and then send back a size error.
-        protocol.encode(response)
-        try:
-            updated.save(str(self.paths[name]))
-        except OSError as error:
-            raise InvalidBoardError("Could not save board") from error
-        # The save worked, so use the updated board for the next request.
-        self.boards[name] = updated
-        return response
+            response = protocol.ok_response(updated.get_item(item_id).to_dict())
+            # Check the reply size before saving so we don't write a change
+            # and then send back a size error.
+            protocol.encode(response)
+            try:
+                updated.save(str(self.paths[name]))
+            except OSError as error:
+                raise InvalidBoardError("Could not save board") from error
+            # The save worked, so use the updated board for the next request.
+            self.boards[name] = updated
+            return response
 
 
 # ---------------------------------------------------------------------------
@@ -166,8 +173,11 @@ class RequestHandler(socketserver.StreamRequestHandler):
                 return
 
 
-class GiraffeServer(socketserver.TCPServer):
-    """Serve one client at a time with a single shared board store."""
+class GiraffeServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    """Serve clients concurrently with a single shared board store."""
+
+    daemon_threads = True
+    request_queue_size = 64
 
     def __init__(self, address: tuple[str, int], store: BoardStore) -> None:
         self.store = store
@@ -182,11 +192,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run the Giraffe TCP server")
     parser.add_argument("--host", default=protocol.DEFAULT_HOST)
     parser.add_argument("--port", type=int, default=protocol.DEFAULT_PORT)
+    parser.add_argument("--no-lock", action="store_true",
+                        help="turn off board locks to show the race")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO,
                         format="[%(asctime)s] %(message)s")
     try:
         store = BoardStore(DATA_DIRECTORY)
+        if args.no_lock:
+            LOGGER.warning("Locks are OFF: this server is unsafe on purpose")
+            store.locks = {name: contextlib.nullcontext()
+                           for name in store.boards}
         with GiraffeServer((args.host, args.port), store) as server:
             host, port = server.server_address
             logging.info("Listening on %s:%s with %s boards",

@@ -17,7 +17,7 @@ import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from client import GiraffeClient, ServerConnectionError
 
@@ -87,14 +87,7 @@ def render_page(backend: ExternalBackend, board_name: str | None = None,
     for stage in board["stages"]:
         items = [item for item in board["items"] if item["stage"] == stage["name"]]
         limit = "∞" if stage["limit"] is None else str(stage["limit"])
-        cards = "".join(
-            '<article class="item">'
-            f'<div class="item-title">{html.escape(item["title"])}</div>'
-            f'<div class="item-meta">{html.escape(item["item_id"])}<br>'
-            f'{html.escape(item["owner"] or "Unclaimed")} · {html.escape(item["kind"])}</div>'
-            '</article>'
-            for item in items
-        ) or '<div class="muted">Empty</div>'
+        cards = "".join(item_card(item) for item in items) or '<div class="muted">Empty</div>'
         columns.append(
             f'<section class="column"><h3>{html.escape(stage["name"])}'
             f'<span class="column-count">{len(items)}/{limit}</span></h3>{cards}</section>'
@@ -128,6 +121,25 @@ def render_page(backend: ExternalBackend, board_name: str | None = None,
     return template
 
 
+def item_card(item: dict) -> str:
+    """Render an item card, including its visible comment/history entries."""
+    history = item.get("history", [])
+    history_rows = "".join(f"<li>{html.escape(entry)}</li>" for entry in history)
+    history_panel = (
+        f'<details class="item-history"><summary>{len(history)} updates</summary>'
+        f'<ul>{history_rows}</ul></details>'
+        if history else ""
+    )
+    return (
+        '<article class="item">'
+        f'<div class="item-title">{html.escape(item["title"])}</div>'
+        f'<div class="item-meta">{html.escape(item["item_id"])}<br>'
+        f'{html.escape(item["owner"] or "Unclaimed")} · {html.escape(item["kind"])}</div>'
+        f'{history_panel}'
+        '</article>'
+    )
+
+
 class WebHandler(BaseHTTPRequestHandler):
     backend: ExternalBackend
 
@@ -146,7 +158,8 @@ class WebHandler(BaseHTTPRequestHandler):
             params = parse_qs(parsed.query)
             board = params.get("board", [None])[0]
             theme = params.get("theme", ["dark"])[0]
-            payload = render_page(self.backend, board, theme).encode("utf-8")
+            message = params.get("message", [""])[0]
+            payload = render_page(self.backend, board, theme, message).encode("utf-8")
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
@@ -195,7 +208,7 @@ class WebHandler(BaseHTTPRequestHandler):
             theme = body.pop("theme", "dark")
             board = body.get("board")
             if path == "/theme":
-                page = render_page(self.backend, board, theme, f"Theme changed to {theme}.")
+                message = f"Theme changed to {theme}."
             elif path == "/action":
                 action = body.pop("action")
                 if action == "add_item":
@@ -211,25 +224,28 @@ class WebHandler(BaseHTTPRequestHandler):
                     result = self.backend.request(action, **body)
                 message = ("Action completed." if result.get("ok") else
                            f'Rejected: {result.get("message", "request rejected")}')
-                page = render_page(self.backend, board, theme, message)
             else:
                 self._send({"error": "Not found"}, HTTPStatus.NOT_FOUND)
                 return
-            payload = page.encode("utf-8")
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(payload)))
+            location = "/?" + urlencode({
+                "board": board or "",
+                "theme": theme,
+                "message": message,
+            })
+            self.send_response(HTTPStatus.SEE_OTHER)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
             self.end_headers()
-            self.wfile.write(payload)
         except (ValueError, KeyError, ServerConnectionError) as error:
-            page = render_page(self.backend, board if "board" in locals() else None,
-                               "dark", f"Error: {error}")
-            payload = page.encode("utf-8")
-            self.send_response(HTTPStatus.BAD_REQUEST)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(payload)))
+            location = "/?" + urlencode({
+                "board": board if "board" in locals() and board else "",
+                "theme": theme if "theme" in locals() else "dark",
+                "message": f"Error: {error}",
+            })
+            self.send_response(HTTPStatus.SEE_OTHER)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
             self.end_headers()
-            self.wfile.write(payload)
 
     def log_message(self, format: str, *args) -> None:
         print(f"[web] {self.address_string()} - {format % args}")

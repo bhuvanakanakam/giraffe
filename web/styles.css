@@ -250,6 +250,29 @@ h2 {
     margin: 6px 0 11px;
 }
 
+.item-history {
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    color: var(--muted);
+    font-size: .8rem;
+}
+
+.item-history summary {
+    cursor: pointer;
+    color: var(--text);
+    font-weight: 650;
+}
+
+.item-history ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+}
+
+.item-history li {
+    margin: 5px 0;
+    line-height: 1.35;
+}
+
 .item-actions {
     display: grid;
     gap: 7px;

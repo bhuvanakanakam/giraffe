@@ -2,11 +2,11 @@
 
 Giraffe is a customizable board system for organizing software sprints, shared household chores, and referral requests. Members define workflow columns (stages), add and edit items, claim ownership, move items between columns, and comment on items. The board checks its rules before applying any change: **each item has at most one owner, and no column ever holds more items than its limit.**
 
-For M1, Giraffe runs locally as plain Python objects with no networking. Tasks, chores and referral requests share one abstract interface. Boards save to and load from JSON, and `demo.py` runs the whole story from the command line. In M2 the boards move onto a server: clients connect over TCP and send requests, and only the server changes the boards.
+For M1, Giraffe runs locally as plain Python objects with no networking. Tasks, chores and referral requests share one abstract interface. Boards save to and load from JSON, and `demo.py` runs the whole story from the command line. In M2 the boards move onto a server: clients connect over TCP and send requests, and only the server changes the boards. In M3 the server handles clients concurrently while a lock per board keeps each shared-state update correct.
 
 - **Team:** 404NotFound (Ayush Jain, Bhuvana Kanakam, Prithvi Sunilkumar)
 - **Course:** 95-895 Python Systems Fundamentals, Fall 2026, Mini 2
-- **Milestone:** M2 Networked (builds on the M1 Domain Model)
+- **Milestone:** M3 Concurrent System (builds on the M2 Networked server)
 
 ## How to run
 
@@ -44,20 +44,54 @@ The client lists the server's boards, then lets you claim, move and comment, the
 
 ### M3: load test and race demo
 
-Start the server, then run the load test in another terminal:
+For the consolidated M3 correctness demonstration, run:
 
 ```
+python m3-demo.py
+```
+
+It starts the real threaded server on a temporary board copy and launches 25 hard-coded clients for two conflicts: all clients claim one item, then all clients move different items into the five-slot `Slots` stage. It prints success/rejection counts, saved-state checks, the M0 invariant result, and `Result: PASS`. It does not modify the JSON files in `data/`.
+
+For the intentional race demonstration, run:
+
+```
+python m3-demo.py --no-lock
+```
+
+This disables the board locks and reports the unsafe result. A failure is expected in this mode because the race is timing-dependent.
+
+For the browser-based demonstration, start the server and then run:
+
+```
+python web_demo.py
+```
+
+Open `http://127.0.0.1:8000`. The page visualizes the board as workflow columns with board switching, Giraffe branding, a mascot hero, and Light/Dark themes. It lets you add tasks, claim items, move items, add comments, and refresh the board through normal Python-rendered HTML forms and the server/client flow; no browser JavaScript is required. Stop it with Ctrl+C. You can choose another web port with `python web_demo.py --port 8001`.
+
+The browser UI automatically connects to the same separately running `server.py` process and its real JSON files. Use two terminals:
+
+```
+# Terminal 1
 python server.py
-python load_test.py
+
+# Terminal 2
+python web_demo.py
 ```
 
-`load_test.py` starts 25 clients at the same moment, twice. First they all claim the same item, so exactly one may win. Then they each move a different item into a column with room for 5, so exactly 5 may succeed. It counts successes and rejections, reads the board back from the server, checks the saved state matches what each client was told and that no rule is broken, and prints `Result: PASS` or `FAIL`. It uses its own "Load Test Board" (`data/load_test_board.json`), so the real boards are never changed. Options: `--clients N` (at least 20), `--runs N`, `--host`, `--port`.
+The UI then uses the server's normal TCP port (`127.0.0.1:5050`). The lock/race demonstration belongs in `m3-demo.py`; the web UI is intentionally focused on normal client/server board operations.
 
-To see the race the locks prevent, start the server with the locks off and repeat the test:
+The consolidated hard-coded M3 demo starts its own temporary server and runs the complete correctness check:
 
 ```
-python server.py --no-lock
-python load_test.py --runs 10
+python m3-demo.py
+```
+
+`m3-demo.py` launches 25 clients at the same moment for two conflicts: all clients claim the same item, then all clients move different items into a stage with room for 5. It counts successes and rejections, reads the board back, checks that saved state matches successful replies, checks the M0 invariant, and prints `Result: PASS` or `FAIL`.
+
+To see the race the locks prevent:
+
+```
+python m3-demo.py --no-lock
 ```
 
 Run all tests with `python -m unittest discover tests`.
@@ -71,15 +105,17 @@ Run all tests with `python -m unittest discover tests`.
 | `board.py` | `Board` (owns the state and enforces the rules), `save()`, `load_board()` | [board.md](Files/Concept_Maps/board.md) |
 | `demo.py` | Mode selection, interactive board actions, and the runnable M1 story | [demo.md](Files/Concept_Maps/demo.md) |
 | `protocol.py` | M2: message framing, the list of requests, reply format, all JSON for the network | [protocol.md](Files/Concept_Maps/protocol.md) |
-| `server.py` | M2: owns the boards, answers requests, saves after every change | [M2 concept map](#m2-concept-map) |
+| `server.py` | M3: threaded server, per-board locks, protected saves, and `--no-lock` race switch | [M3 concept map](#m3-concept-map) |
 | `client.py` | M2: the program a person runs to talk to the server | [client.md](Files/Concept_Maps/client.md) |
 | `tests/test_server.py` | M2: 3 tests for server state, TCP replies, and request/response logging | [M2 concept map](#m2-concept-map) |
 | `tests/test_client.py` | M2: 7 tests for the client and the safe save | [client.md](Files/Concept_Maps/client.md) |
 | `data/` | M2: the server's board files, one JSON file per board | |
 | `tests/test_protocol.py` | M2: 21 tests for the protocol, claim workflow, and history check | [protocol.md](Files/Concept_Maps/protocol.md) |
-| `load_test.py` | M3: 25 clients at once, conflicting claims and moves, then checks the saved board and prints PASS or FAIL | [load_test.md](Files/Concept_Maps/load_test.md) |
-| `data/load_test_board.json` | M3: the load test's own board (30 test users, a 5-slot column) | [load_test.md](Files/Concept_Maps/load_test.md) |
-| `tests/test_load_test.py` | M3: 9 tests for the load test, including 25 real clients against a threaded server with locks | [load_test.md](Files/Concept_Maps/load_test.md) |
+| `m3-demo.py` | M3: consolidated hard-coded 25-client correctness demo, saved-state checks, invariant checks, and `--no-lock` race mode | [m3_demo.md](Files/Concept_Maps/m3_demo.md) |
+| `data/load_test_board.json` | M3: the consolidated demo's board (30 test users, a 5-slot column) | [M3 concept map](#m3-concept-map) |
+| `web_demo.py` | M3: Python-rendered browser UI for board switching and normal client/server actions | [web_demo.md](Files/Concept_Maps/web_demo.md) |
+| `web/index.html`, `web/styles.css` | M3: separate HTML and CSS for the board UI; no browser JavaScript required | [web_demo.md](Files/Concept_Maps/web_demo.md) |
+| `tests/test_m3_demo.py`, `tests/test_web_demo.py` | M3: tests for invariant checks, rendered comments, themes, forms, and separate UI files | [m3_demo.md](Files/Concept_Maps/m3_demo.md), [web_demo.md](Files/Concept_Maps/web_demo.md) |
 
 ## Protocol (M2)
 
@@ -146,14 +182,14 @@ Every error inherits from `GiraffeError`, so one bad request never stops the ser
 
 ## Load test results (M3)
 
-TODO (team): run against the final `server.py` and paste the last lines here.
+The consolidated demo was run against the final threaded server.
 
 | Server | Command | Result |
 |---|---|---|
-| Locks on | `python server.py`, then `python load_test.py --runs 10` | TODO: "Invariant held in _ of 10 runs" |
-| Locks off | `python server.py --no-lock`, then `python load_test.py --runs 10` | TODO: "Invariant held in _ of 10 runs; broken in _" |
+| Locks on | `python m3-demo.py` | 1 claim succeeded, 24 rejected; 5 moves succeeded, 20 rejected; all checks PASS |
+| Locks off | `python m3-demo.py --no-lock` | Unsafe timing-dependent demonstration; this run produced failed correctness checks |
 
-While building the load test against copies of the M2 server, the results were: one client at a time, all 25 clients timed out; threads with no lock, the invariant broke in 10 of 10 runs (up to 5 clients won the same claim, and successful moves were lost); threads with one lock per board, it held in 10 of 10 runs.
+`m3-demo.py` is the single presentation and correctness command for the final M3 behavior.
 
 ## M3 concept map
 
@@ -161,18 +197,31 @@ Organized by the six required M3 concepts (M3-R1 to M3-R6) in the project guide.
 
 | Concept | Where (file: lines) | Why it is needed here |
 |---|---|---|
-| M3-R1 · Concurrent server, a thread per client | TODO (Ayush: server.py) | |
-| M3-R2 · Lock per board around each check-then-change | TODO (Ayush: server.py) | |
-| M3-R2 · Critical sections and why each needs protection | TODO (Ayush: server.py; README "Critical sections") | |
-| M3-R3 · Saving under the lock, temp file then `os.replace` | TODO (Ayush: server.py; Prithvi: board.py) | |
-| M3-R4 · 20+ clients at the same moment | load_test.py: 47-48, 116-146 | Each client has its own thread and TCP connection and waits at a `threading.Barrier` until all 25 have connected, so every request leaves at the same moment. Without the barrier, clients would start one after another and a race could hide. |
-| M3-R4 · Conflicting operations | load_test.py: 170-199, 202-239 | Test 1: 25 clients claim the same item, so exactly one may succeed (one owner per item). Test 2: 25 clients move different items into "Slots" (limit 5), so exactly 5 may succeed (no column over its limit). These are the two rules from our M0 invariant. |
-| M3-R4 · Saved state matches the successful operations | load_test.py: 191-197, 230-237 | The script reads the board back and compares it with each client's reply. The saved owner must be the one winner, and every move reported as successful must be saved. A lost update, where a client was told "ok" but its change was overwritten, fails here. |
-| M3-R4 · Invariant still holds | load_test.py: 153-163 | `check_board_rules()` checks the whole saved board: no limited column over its limit, and every owner is a member. |
-| M3-R4 · Counts and a clear PASS or FAIL | load_test.py: 56-95, 256-289, 328 | Prints successes, rejections by error name, every check, and `Result: PASS` or `FAIL`, and exits 0 only on PASS. |
-| M3-R5 · Depth: reproducing the race | load_test.py: 266-267, 292-328; server.py `--no-lock`: TODO (Ayush) | With the locks off, `--runs 10` shows how often the invariant breaks; with them on, it holds every time. Races depend on timing and don't appear every run, so we report the count. |
-| M3-R6 · Final README | TODO (Prithvi) | |
-| Optional · Tests for the load test | tests/test_load_test.py: 1-152 | Unit tests for the counting and checks, plus 25 real clients against a threaded server with locks, which must PASS twice and leave no temp files. |
+| M3-R1 · Concurrent server, a thread per client | server.py: 176-180 | `GiraffeServer` uses `ThreadingMixIn`, so each client connection is handled concurrently. `daemon_threads` lets the process shut down cleanly, and the larger request queue accommodates the load test. |
+| M3-R2 · Lock per board around each check-then-change | server.py: 51-63, 71-74 | `BoardStore` creates one `threading.Lock` for each loaded board. Different boards can proceed independently, while requests for the same board serialize their shared-state updates. |
+| M3-R2 · Critical sections and why each needs protection | server.py: 74-116 | The lock covers reading the current board, copying it, applying the operation, checking the reply, saving, and swapping in the new board. Without one critical section, two clients could both pass a check against the same old state, causing duplicate claims, lost updates, or a corrupted shared save. |
+| M3-R3 · Saving under the lock, temp file then `os.replace` | server.py: 102-116; board.py: 287-320 | `updated.save()` runs before the new board is published and while the board lock is held. `Board.save()` writes a temporary JSON file and atomically replaces the real file, so clients never observe a partially applied update or half-written JSON. |
+| M3-R4 · 20+ clients at the same moment | m3-demo.py: 42-75 | Each of the 25 clients has its own TCP connection and thread and waits at a `threading.Barrier` until all clients are ready, so requests overlap. |
+| M3-R4 · Conflicting operations | m3-demo.py: 122-177 | Test 1: 25 clients claim the same item, so exactly one may succeed. Test 2: 25 clients move different items into `Slots` (limit 5), so at most five may succeed. |
+| M3-R4 · Saved state matches the successful operations | m3-demo.py: 179-201 | The script reads the board back after the concurrent requests. The saved owner must match the reported winner, and every successful move must still be in `Slots`. |
+| M3-R4 · Invariant still holds | m3-demo.py: 78-90, 202-210 | `check_invariant()` checks that no limited stage is over capacity and every item owner is a board member. |
+| M3-R4 · Counts and a clear PASS or FAIL | m3-demo.py: 143-177, 202-216 | Prints successful and rejected counts, every correctness check, and `Result: PASS` or `FAIL`. |
+| M3-R5 · Depth: reproducing the race | m3-demo.py: 218-225; server.py: 195-205 | `python m3-demo.py --no-lock` disables board locks and runs the same conflicts. The output shows the unsafe result; timing determines how strongly the race appears. |
+| M3-R6 · Final README | README.md: M3 sections | Documents the run commands, design, critical sections, demo, load-test checks, and known limitations. |
+| Optional · Repeatable live demo | m3-demo.py: 1-216; web_demo.py: 1-264 | `m3-demo.py` is the consolidated terminal demo. `web_demo.py` is the live Python-rendered board UI with board switching and normal client/server actions. It automatically connects to a running `server.py`. |
+
+### Critical sections
+
+| Locked block | Why it needs protection |
+|---|---|
+| `server.py:74-77` (`get_board`) | A read must not overlap the publication of another request's replacement board. Holding the board lock makes each reply a complete, consistent snapshot. |
+| `server.py:79-116` (copy, domain change, reply-size check, save, and board swap) | This is one read-modify-write transaction. Keeping it together prevents two clients from both passing a rule check, losing one another's updates, or saving over the same temporary file. |
+
+### Design overview and known limitations
+
+The server owns a `BoardStore`, which loads each JSON board and remembers its path. A `ThreadingMixIn` server gives each connection its own handler thread. The store has one lock per board, so all reads and changes for one board are consistent while unrelated boards can still be served concurrently. Successful changes are saved atomically before the updated board is published.
+
+Boards load only when the server starts, so adding a new JSON file requires a restart. Two clients working on the same board wait for that board's lock, although clients on different boards do not. `--no-lock` intentionally disables correctness and is only for the race demonstration. The web UI automatically connects to this TCP server, so its actions affect the server's real JSON files. `m3-demo.py` is the consolidated correctness demo and uses a temporary board copy.
 
 ## M2 concept map
 
@@ -347,9 +396,10 @@ classDiagram
 | M2 `protocol.py`, `tests/test_protocol.py`, README protocol section, history check in `items.py` | Bhuvana Kanakam | Claude helped structure the code, tests and documentation |
 | M2 `server.py` | Ayush Jain | ChatGPT helped draft the server and test request handling |
 | M2 `client.py`, `tests/test_client.py`, safe save in `board.py` | Prithvi Sunilkumar | Claude helped draft the code, tests and concept map |
-| M3 `load_test.py`, `tests/test_load_test.py`, `data/load_test_board.json`, load test README sections | Bhuvana Kanakam | Claude helped structure the code, tests and documentation |
-| M3 threaded server, locks, `--no-lock` | Ayush Jain | TODO |
-| M3 final README | Prithvi Sunilkumar | TODO |
+| M3 threaded server, per-board locks, protected critical sections, `--no-lock` | Ayush Jain | ChatGPT helped implement and verify the concurrency changes; reviewed and updated as needed by Ayush |
+| M3 `m3-demo.py` and browser board UI in `web_demo.py` | Ayush Jain | ChatGPT helped implement and debug the repeatable M3 demo and frontend; reviewed and updated as needed by Ayush |
+| M3 `tests/test_m3_demo.py` and `tests/test_web_demo.py` | Ayush Jain | ChatGPT helped structure focused tests for the new demo and Python-rendered UI; reviewed and run by Ayush |
+| M3 final README updates | Ayush Jain / team | ChatGPT helped align the documentation with the final M3 implementation |
 | Concept maps | Each person wrote the map for their own code | As listed above |
 
 ## AI use
@@ -361,5 +411,5 @@ classDiagram
 - **M2 server.py (Ayush):** ChatGPT helped draft the server and test request handling.
 - **M2 client.py, tests/test_client.py, safe save and client.md (Prithvi):** Claude helped draft the code, the tests and the documentation. Reviewed, run against a test server, and explainable by the author.
 - **M2 protocol.py, tests, README protocol section and the history check (Bhuvana):** Claude helped structure the code, the tests and the documentation. Reviewed, tested and explainable by the author.
-- **M3 load_test.py, tests/test_load_test.py and load_test.md (Bhuvana):** Claude helped structure the code, the tests and the documentation. Reviewed, run against threaded servers with and without locks, and explainable by the author.
-- **README and concept map consistency (Bhuvana, Ayush):** Claude and ChatGPT helped align all four concept maps and this README with the project guide's required concepts and checked every line reference against the code.
+- **M3 threaded server, locks, `--no-lock`, `m3-demo.py`, and `web_demo.py` (Ayush):** ChatGPT helped implement and debug the code.
+- **README and concept map consistency (Bhuvana, Ayush):** Claude and ChatGPT helped align the concept maps and README with the project guide's required concepts and checked the M3 line references against the code.

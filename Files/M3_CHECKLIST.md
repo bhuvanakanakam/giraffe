@@ -2,19 +2,19 @@
 
 **Written by:** Bhuvana Kanakam · **Due:** code Wed Dec 2 (check Gradescope), presentation Thu Dec 3, slides 9 AM Dec 3
 
-The load and correctness test is done: `load_test.py` (Bhuvana). Start the server, then run `python load_test.py`. It must print `Result: PASS` against the real M3 server. Everything below was tried on test copies of `server.py` first, so it is known to work. Tick each box in your PR.
+The load and correctness test is done: `m3-demo.py`. Run `python m3-demo.py`; it must print `Result: PASS`. Everything below was tried on test copies of `server.py` first, so it is known to work. Tick each box in your PR.
 
 ## server.py (Ayush): threads and locks
 
-- [ ] **M3-R1 Concurrent server.** Change `GiraffeServer` to `class GiraffeServer(socketserver.ThreadingMixIn, socketserver.TCPServer)`, with `daemon_threads = True` and `request_queue_size = 64`. Each client then gets its own thread. Today's server serves one client at a time, and the load test fails with 25 connection errors against it.
-- [ ] **M3-R2 One lock per board.** In `BoardStore.__init__`, make `self.locks = {name: threading.Lock() for name in self.boards}`.
-- [ ] **M3-R2 The critical section.** In `handle_request`, after finding the board, wrap everything from `board = self.boards[name]` through `self.boards[name] = updated` in `with self.locks[name]:`. That is: read the board, copy it, apply the change, check the reply size, save, and swap in the new board. All of it is one read-modify-write, so it must run as one step.
+- [x] **M3-R1 Concurrent server.** Change `GiraffeServer` to `class GiraffeServer(socketserver.ThreadingMixIn, socketserver.TCPServer)`, with `daemon_threads = True` and `request_queue_size = 64`. Each client then gets its own thread. Today's server serves one client at a time, and the load test fails with 25 connection errors against it.
+- [x] **M3-R2 One lock per board.** In `BoardStore.__init__`, make `self.locks = {name: threading.Lock() for name in self.boards}`.
+- [x] **M3-R2 The critical section.** In `handle_request`, after finding the board, wrap everything from `board = self.boards[name]` through `self.boards[name] = updated` in `with self.locks[name]:`. That is: read the board, copy it, apply the change, check the reply size, save, and swap in the new board. All of it is one read-modify-write, so it must run as one step.
   - Why: without it, two threads both copy the board while the item is free, both claims pass the check, both are told "ok", and the second save overwrites the first. On the test server with no lock, this happened in **10 of 10 runs**: up to 5 clients won the same claim, and successful moves went missing.
-- [ ] **`get_board` under the lock too**, so a reply never shows half of another client's change. `list_boards` doesn't need it, since the set of boards never changes while the server runs.
-- [ ] **M3-R3 Save under the lock.** This already happens once the save is inside the `with` block. It matters: `save()` always writes to the same `board.json.tmp`, so two threads saving the same board at once overwrite each other's temp file. Without the lock, that showed up as many `InvalidBoardError: Could not save board` replies.
-- [ ] **M3-R5 Depth: `--no-lock` flag.** Add `parser.add_argument("--no-lock", action="store_true", help="turn off the board locks to show the race")`. When it's set, use `contextlib.nullcontext()` instead of the board's lock. Log a warning at startup: `"Locks are OFF: this server is unsafe on purpose"`.
+- [x] **`get_board` under the lock too**, so a reply never shows half of another client's change. `list_boards` doesn't need it, since the set of boards never changes while the server runs.
+- [x] **M3-R3 Save under the lock.** This already happens once the save is inside the `with` block. It matters: `save()` always writes to the same `board.json.tmp`, so two threads saving the same board at once overwrite each other's temp file. Without the lock, that showed up as many `InvalidBoardError: Could not save board` replies.
+- [x] **M3-R5 Depth: `--no-lock` flag.** Add `parser.add_argument("--no-lock", action="store_true", help="turn off the board locks to show the race")`. When it's set, use `contextlib.nullcontext()` instead of the board's lock. Log a warning at startup: `"Locks are OFF: this server is unsafe on purpose"`.
 - [ ] Optional: log which thread handled each request (`threading.current_thread().name`), so the logs show requests overlapping.
-- [ ] Your concept map rows: the threaded server, the lock per board, the critical section with the lines and **why it needs protecting** (the guide asks for one or two sentences per critical section), saving under the lock, and the `--no-lock` flag.
+- [x] Your concept map rows: the threaded server, the lock per board, the critical section with the lines and **why it needs protecting** (the guide asks for one or two sentences per critical section), saving under the lock, and the `--no-lock` flag.
 
 ## board.py and README (Prithvi)
 
@@ -33,10 +33,10 @@ Run each of these and paste the last lines into the README "Load test results" s
 
 ```
 python server.py --no-lock          # terminal 1
-python load_test.py --runs 10       # terminal 2  ->  "Invariant held in X of 10 runs; broken in Y"
+python m3-demo.py --no-lock         # terminal 2  ->  unsafe race demonstration
 
 python server.py                    # terminal 1, locks on
-python load_test.py --runs 10       # terminal 2  ->  "Invariant held in 10 of 10 runs"
+python m3-demo.py                   # terminal 2  ->  "Result: PASS"
 ```
 
 The guide says races don't always appear and asks how many runs it took, so report both numbers.

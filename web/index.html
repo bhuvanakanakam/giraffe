@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Giraffe Board</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+
+<body data-theme="{{THEME}}">
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-lockup">
+        <img src="/assets/giraffe-icon.svg" alt="Giraffe icon">
+        <img src="/assets/giraffe-wordmark.svg" alt="Giraffe">
+      </div>
+      <div class="sidebar-note">A simple, visual workspace for the Giraffe server.</div>
+      <div class="sidebar-footer">
+        <div class="sidebar-caption">404NotFound · M3</div>
+        <div class="theme-row">{{THEME_CONTROLS}}</div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <div class="breadcrumb">Giraffe <span>/</span> Boards <span>/</span> <strong>{{BOARD_NAME}}</strong></div>
+        <form class="board-picker" method="get" action="/">
+          <input type="hidden" name="theme" value="{{THEME}}">
+          <label>Switch board<select name="board">{{BOARD_OPTIONS}}</select></label>
+          <button>Open</button>
+        </form>
+      </header>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow">Board workspace</div>
+          <h1>{{BOARD_NAME}}</h1>
+          <div class="stats">{{BOARD_SUMMARY}}</div>
+        </div>
+        <img class="hero-mascot" src="/assets/giraffe.svg" alt="Giraffe mascot">
+      </section>
+
+      <section class="board-section">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">Live board</div>
+            <h2>Workflow</h2>
+          </div>
+          <button class="secondary" id="refresh-button">Refresh</button>
+        </div>
+        <div class="board">{{COLUMNS}}</div>
+      </section>
+
+      <section class="action-panel">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">Server actions</div>
+            <h2>Update the board</h2>
+          </div>
+        </div>
+        <form class="form-grid" method="post" action="/action">
+          <input type="hidden" name="board" value="{{BOARD_NAME}}">
+          <input type="hidden" name="theme" value="{{THEME}}">
+          <input type="hidden" name="action" value="claim">
+          <label>Item<select name="item_id">{{ITEM_OPTIONS}}</select></label>
+          <label>User<select name="user_id">{{USER_OPTIONS}}</select></label>
+          <button>Claim</button>
+        </form>
+        <form class="form-grid action-row" method="post" action="/action">
+          <input type="hidden" name="board" value="{{BOARD_NAME}}">
+          <input type="hidden" name="theme" value="{{THEME}}">
+          <input type="hidden" name="action" value="move">
+          <label>Item<select name="item_id">{{ITEM_OPTIONS}}</select></label>
+          <label>Move to<select name="stage">{{STAGE_OPTIONS}}</select></label>
+          <button>Move</button>
+        </form>
+        <form class="form-grid action-row" method="post" action="/action">
+          <input type="hidden" name="board" value="{{BOARD_NAME}}">
+          <input type="hidden" name="theme" value="{{THEME}}">
+          <input type="hidden" name="action" value="add_comment">
+          <label>Item<select name="item_id">{{ITEM_OPTIONS}}</select></label>
+          <label>Comment<input name="text" placeholder="Add a comment"></label>
+          <button>Comment</button>
+        </form>
+        <div class="add-row">
+          <form class="form-grid" method="post" action="/action">
+            <input type="hidden" name="board" value="{{BOARD_NAME}}">
+            <input type="hidden" name="theme" value="{{THEME}}">
+            <input type="hidden" name="action" value="add_item">
+            <label>New task title<input name="title" value="New browser task"></label>
+            <label>Start in<select name="stage">{{NEW_STAGE_OPTIONS}}</select></label>
+            <button>Add task</button>
+          </form>
+        </div>
+      </section>
+
+      <pre class="output">{{MESSAGE}}</pre>
+    </main>
+  </div>
+</body>
+
+</html>

@@ -18,6 +18,7 @@ and tested every line and can explain all of it. Cited in the README.
 from __future__ import annotations  # lets str | None hints work on Python 3.9
 import json
 import os
+import tempfile
 from copy import deepcopy
 from items import BoardItem, User, WorkflowStage, item_from_dict
 from errors import InvalidBoardError, InvalidStageError, NotFoundError, DuplicateIDError, StageFullError, InvalidUserError, AlreadyClaimedError
@@ -324,16 +325,25 @@ class Board:
         # Write a temp file next to it, then swap it in with os.replace,
         # which happens in one step. If we crash while writing, only the
         # temp file is broken and the old board file is still whole.
-        tmp_path = f"{path}.tmp"
+        #
+        # M3 (Lecture 9): every save gets its OWN temp file name. With one
+        # shared "board.json.tmp", two saves at the same moment write into
+        # the same temp file, and the second os.replace finds nothing to
+        # swap (FileNotFoundError). The server's lock already stops that;
+        # this makes save() safe even if a caller forgets the lock.
+        folder = os.path.dirname(os.path.abspath(path))
+        tmp_path = None
         try:
-            with open(tmp_path, "w", encoding="utf-8") as f:
+            fd, tmp_path = tempfile.mkstemp(
+                dir=folder, prefix=os.path.basename(path) + ".", suffix=".tmp")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(text)
                 f.flush()
                 os.fsync(f.fileno())  # make sure the bytes reach the disk
             os.replace(tmp_path, path)
         except OSError as e:
             # Clean up the broken temp file; the old board file is untouched.
-            if os.path.exists(tmp_path):
+            if tmp_path is not None and os.path.exists(tmp_path):
                 os.remove(tmp_path)
             raise InvalidBoardError(f"Could not save board to {path!r}: {e}") from e
 

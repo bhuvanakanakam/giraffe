@@ -70,8 +70,25 @@ class TestSafeSave(unittest.TestCase):
 
         with open(self.path, encoding="utf-8") as f:
             self.assertEqual(f.read(), before)          # old board untouched
-        self.assertFalse(os.path.exists(self.path + ".tmp"))  # temp cleaned up
+        self.assertEqual(os.listdir(self.folder.name), ["board.json"])  # temp cleaned up
         self.assertIsNone(load_board(self.path).get_item("c1").owner)
+
+    def test_each_save_uses_its_own_temp_file(self):
+        # M3 (Lecture 9): two saves at once must not share one temp file.
+        board = small_board()
+        temp_files = []
+        real_replace = os.replace
+
+        def remember(src, dst):
+            temp_files.append(src)
+            real_replace(src, dst)
+
+        with mock.patch("board.os.replace", side_effect=remember):
+            board.save(self.path)
+            board.save(self.path)
+        self.assertEqual(len(set(temp_files)), 2)
+        self.assertNotIn(self.path + ".tmp", temp_files)
+        self.assertEqual(load_board(self.path), board)
 
 
 # ---------------------------------------------------------------------------

@@ -48,5 +48,16 @@ class TestM3Invariant(unittest.TestCase):
         self.assertTrue(any("invalid owner" in problem for problem in problems))
 
 
+class TestM3Runs(unittest.TestCase):
+    # Author: Prithvi Sunilkumar. Lecture 9: one PASS proves nothing.
+    def test_summary_counts_passes_and_fails(self):
+        self.assertEqual(m3_demo.summarize([True, False, True]),
+                         "PASS 2 of 3 runs, FAIL 1 of 3")
+
+    def test_runs_must_be_positive(self):
+        with self.assertRaises(SystemExit):
+            m3_demo.main(["--runs", "0"])
+
+
 if __name__ == "__main__":
     unittest.main()

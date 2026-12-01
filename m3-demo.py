@@ -7,6 +7,11 @@ Run the safe version:
 Run the intentionally unsafe depth demonstration:
     python m3-demo.py --no-lock
 
+Run it several times and count the results (Lecture 9: races hide, so one
+PASS proves nothing):
+    python m3-demo.py --runs 10
+    python m3-demo.py --runs 10 --no-lock
+
 The script starts the real Giraffe TCP server on a temporary copy of the
 load-test board. It launches 25 clients concurrently for two conflicts:
 everyone claims one item, then everyone moves a different item into a stage
@@ -98,7 +103,9 @@ def check_invariant(board: dict) -> list[str]:
     return problems
 
 
-def run_demo(no_lock: bool) -> bool:
+def run_demo(no_lock: bool, verbose: bool = True) -> bool:
+    # With --runs, each run is quiet and main() prints one line per run.
+    say = print if verbose else (lambda *args: None)
     mode = "NO LOCKS (unsafe race demo)" if no_lock else "LOCKS ON"
     run_id = uuid.uuid4().hex[:8]
     tempdir = tempfile.TemporaryDirectory(prefix="giraffe-m3-demo-")
@@ -118,8 +125,8 @@ def run_demo(no_lock: bool) -> bool:
     try:
         board = setup(host, port, "get_board", board=BOARD)
         users = [user["user_id"] for user in board["users"]]
-        print(f"M3 demo: {mode}")
-        print(f"Concurrent server: {CLIENTS} client threads on {host}:{port}")
+        say(f"M3 demo: {mode}")
+        say(f"Concurrent server: {CLIENTS} client threads on {host}:{port}")
 
         claim_id = f"m3-claim-{run_id}"
         setup(host, port, "add_item", board=BOARD, item={
@@ -136,9 +143,9 @@ def run_demo(no_lock: bool) -> bool:
                            if reply and reply.get("ok")]
         claim_rejected = [reply for reply in claim_replies
                           if not reply or not reply.get("ok")]
-        print(f"\nConflict 1: same claim")
-        print(f"  succeeded: {len(claim_successes)}")
-        print(f"  rejected:  {len(claim_rejected)}")
+        say(f"\nConflict 1: same claim")
+        say(f"  succeeded: {len(claim_successes)}")
+        say(f"  rejected:  {len(claim_rejected)}")
 
         move_ids = [f"m3-slot-{run_id}-{number:02d}"
                     for number in range(CLIENTS)]
@@ -157,9 +164,9 @@ def run_demo(no_lock: bool) -> bool:
                           if reply and reply.get("ok")]
         move_rejected = [reply for reply in move_replies
                          if not reply or not reply.get("ok")]
-        print(f"\nConflict 2: stage limit of five")
-        print(f"  succeeded: {len(move_successes)}")
-        print(f"  rejected:  {len(move_rejected)}")
+        say(f"\nConflict 2: stage limit of five")
+        say(f"  succeeded: {len(move_successes)}")
+        say(f"  rejected:  {len(move_rejected)}")
 
         final_board = setup(host, port, "get_board", board=BOARD)
         by_id = {item["item_id"]: item for item in final_board["items"]}
@@ -183,14 +190,14 @@ def run_demo(no_lock: bool) -> bool:
              "every successful move is present in the saved board"),
             (not problems, "M0 invariant holds"),
         ]
-        print("\nCorrectness checks:")
+        say("\nCorrectness checks:")
         for passed, message in checks:
-            print(f"  [{'PASS' if passed else 'FAIL'}] {message}")
+            say(f"  [{'PASS' if passed else 'FAIL'}] {message}")
         passed = all(ok for ok, _ in checks)
-        print(f"\nResult: {'PASS' if passed else 'FAIL'}")
+        say(f"\nResult: {'PASS' if passed else 'FAIL'}")
         if no_lock:
-            print("Note: a FAIL here is the expected unsafe-race demonstration;")
-            print("      timing determines whether the race appears on a run.")
+            say("Note: a FAIL here is the expected unsafe-race demonstration;")
+            say("      timing determines whether the race appears on a run.")
         return passed
     finally:
         server.shutdown()
@@ -199,17 +206,41 @@ def run_demo(no_lock: bool) -> bool:
         tempdir.cleanup()
 
 
+def summarize(results: list[bool]) -> str:
+    """One line for several runs, e.g. 'PASS 10 of 10 runs, FAIL 0 of 10'."""
+    passed = sum(results)
+    failed = len(results) - passed
+    return (f"PASS {passed} of {len(results)} runs, "
+            f"FAIL {failed} of {len(results)}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the hard-coded M3 demo")
     parser.add_argument("--no-lock", action="store_true",
                         help="disable board locks for the race demonstration")
+    parser.add_argument("--runs", type=int, default=1,
+                        help="repeat the demo N times and count PASS/FAIL")
     args = parser.parse_args(argv)
+    if args.runs < 1:
+        parser.error("--runs must be at least 1")
     try:
-        passed = run_demo(args.no_lock)
+        if args.runs == 1:
+            results = [run_demo(args.no_lock)]
+        else:
+            # Races hide (Lecture 9): the same code can pass one run and
+            # fail the next, so report how often each result happened.
+            mode = "NO LOCKS" if args.no_lock else "LOCKS ON"
+            print(f"M3 demo: {mode}, {args.runs} runs of {CLIENTS} clients")
+            results = []
+            for number in range(1, args.runs + 1):
+                passed = run_demo(args.no_lock, verbose=False)
+                results.append(passed)
+                print(f"  run {number:2d}: {'PASS' if passed else 'FAIL'}")
+            print(f"\n{summarize(results)}")
     except (RuntimeError, ServerConnectionError, KeyError, StopIteration) as error:
         print(f"M3 demo error: {error}")
         return 2
-    return 0 if passed or args.no_lock else 1
+    return 0 if all(results) or args.no_lock else 1
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 import os
 import socket
+import time
 import sys
 import tempfile
 import threading
@@ -92,6 +93,12 @@ class TestGiraffeServer(unittest.TestCase):
                 protocol.send_message(
                     client, protocol.make_request("list_boards"))
                 protocol.read_message(stream)
+            # The server logs RESPONSE on its own thread just after sending
+            # the reply, so give that line a moment to arrive.
+            deadline = time.monotonic() + 2
+            while (time.monotonic() < deadline and not any(
+                    "RESPONSE" in line for line in captured.output)):
+                time.sleep(0.01)
 
         self.assertTrue(any("REQUEST" in line and "action=list_boards" in line
                             for line in captured.output))

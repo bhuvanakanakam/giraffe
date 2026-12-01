@@ -3,7 +3,7 @@
 **Author:** Bhuvana Kanakam (bkanakam)
 **Team:** 404NotFound
 **Milestone:** M2 Networked
-**File:** `protocol.py` (188 lines), tested by `tests/test_protocol.py` (214 lines)
+**File:** `protocol.py` (188 lines), tested by `tests/test_protocol.py` (230 lines)
 **AI assistance:** Claude helped structure this file, its tests and this concept map. I reviewed and tested all of it and can explain every line.
 
 `protocol.py` is the message format the server and the client share. It decides where one message ends and the next begins, which requests exist and what fields each needs, what a reply looks like, and how a board is turned into JSON. `server.py` and `client.py` both import it, so neither one calls `json` or builds bytes itself.

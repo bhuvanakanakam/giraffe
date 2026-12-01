@@ -3,7 +3,7 @@
 **Author:** Prithvi Sunilkumar
 **Team:** 404NotFound
 **Milestone:** M2 Networked
-**Files:** `client.py` (285 lines), `board.py` `save()` (lines 287-320), tested by `tests/test_client.py` (174 lines)
+**Files:** `client.py` (285 lines), `board.py` `save()` (lines 306-348), tested by `tests/test_client.py` (191 lines)
 **AI assistance:** Claude helped draft `client.py`, the safe save, the tests and this concept map. I reviewed and ran all of it and can explain every line.
 
 `client.py` is the program a person runs to use Giraffe over the network. It shows the same menu as `demo.py`'s interactive mode, but every action becomes a request to the server. The client never changes a board and never touches the save files. It also handles a server that is down, slow, or hangs up, printing one clear line instead of a traceback.
@@ -21,7 +21,7 @@ Requirement numbers (M2-R1 to M2-R7) follow the M2 section of the project guide.
 | M2-R1 · TCP client | client.py: 67-111 | `socket.create_connection` opens one connection with a 5-second timeout. `request()` sends a message with `protocol.send_message` and waits for its reply with `read_message` before the next one, so replies can't get mixed up. |
 | M2-R1 · Menu as requests | client.py: 200-244 | Board names come from `list_boards`, the board from `get_board`, and claim / move / comment are requests. The client never calls `Board` methods; only the server changes boards. |
 | M2-R1 · No if/elif on the menu choice | client.py: 176-197, 236-244 | `MENU_ACTIONS` maps each menu number to a function that asks for its inputs and returns `(action, fields)`. Adding an action is one line, the same idea as `ITEM_KINDS` and `REQUEST_FIELDS`. |
-| M2-R2 · A crash during save keeps the old file | board.py: 305-320 | `save()` writes the JSON to `path + ".tmp"`, forces it to disk with `fsync`, then calls `os.replace`, which swaps the file in one step. The file on disk is always the whole old board or the whole new one. If writing fails, the temp file is deleted and `InvalidBoardError` is raised. |
+| M2-R2 · A crash during save keeps the old file | board.py: 306-348 | `save()` writes the JSON to its own temp file (`tempfile.mkstemp`), forces it to disk with `fsync`, then calls `os.replace`, which swaps the file in one step. The file on disk is always the whole old board or the whole new one. If writing fails, the temp file is deleted and `InvalidBoardError` is raised. |
 | M2-R5 · JSON only through protocol.py | client.py: 92-93, 130-166 | The client never calls `json`. It builds requests with `make_request`, and replies arrive as dicts from `read_message`. |
 | M2-R6 · Clear messages, not crashes | client.py: 37-43, 67-111, 269-276 | Each socket problem becomes a `ServerConnectionError` with a message a person can understand: "Server is not running", "did not answer in time", or "closed the connection". `main()` prints it on one line and exits. |
 | M2-R6 · Rejections are normal replies | client.py: 161-166 | A broken rule comes back as `{"ok": false, ...}`, so the client prints `Rejected: ...` and the user keeps going. Only connection or protocol failures raise `ServerConnectionError`. |
@@ -32,7 +32,7 @@ Requirement numbers (M2-R1 to M2-R7) follow the M2 section of the project guide.
 | Concept | Where (file: lines) | Why it is needed here |
 |---|---|---|
 | `--host` / `--port` flags | client.py: 256-260 | `argparse` lets the client reach a server on another machine or port. Defaults come from `protocol.py`, so client and server agree. |
-| Tests | tests/test_client.py: 45-174 | 7 tests: a save leaves no temp file, a failed save keeps the old file, and the client against fake servers that answer, reject, are not running, are too slow, or hang up, plus a check that the client imports no domain module. Run `python -m unittest discover tests`. |
+| Tests | tests/test_client.py: 45-191 | 8 tests: a save leaves no temp file, a failed save keeps the old file, and the client against fake servers that answer, reject, are not running, are too slow, or hang up, plus a check that the client imports no domain module. Run `python -m unittest discover tests`. |
 | Exception family | client.py: 37-43 | `ServerConnectionError` inherits from `ConnectionError`, the lecture's family for refused, reset and closed connections. It is not a `GiraffeError`, because it is about the network, not a board rule. |
 
 ---
@@ -73,11 +73,12 @@ action, fields = ask(board)
 show_result(client.request(action, board=name, **fields))
 ```
 
-### 4. The safe save (board.py: 305-320)
+### 4. The safe save (board.py: 306-348)
 
 ```python
-tmp_path = f"{path}.tmp"
-with open(tmp_path, "w", encoding="utf-8") as f:
+fd, tmp_path = tempfile.mkstemp(
+    dir=folder, prefix=os.path.basename(path) + ".", suffix=".tmp")
+with os.fdopen(fd, "w", encoding="utf-8") as f:
     f.write(text)
     f.flush()
     os.fsync(f.fileno())

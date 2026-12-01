@@ -103,6 +103,15 @@ python m3-demo.py --runs 10 --no-lock   # locks off: shows how often the race br
 
 Each run uses a fresh temporary copy of the board and prints one line, then a `PASS x of N` summary.
 
+`load_test.py` runs the same two conflicts as a separate client program against a server that is already running, so it tests `server.py` exactly as real clients reach it:
+
+```
+python server.py                        # terminal 1 (add --no-lock to see the race)
+python load_test.py --runs 10           # terminal 2
+```
+
+It prints the counts, every check, and `Invariant held in x of N runs`. Options: `--clients N` (at least 20), `--runs N`, `--host`, `--port`.
+
 Run all tests with `python -m unittest discover tests`.
 
 ## Files
@@ -121,7 +130,9 @@ Run all tests with `python -m unittest discover tests`.
 | `data/` | M2: the server's board files, one JSON file per board | |
 | `tests/test_protocol.py` | M2: 21 tests for the protocol, claim workflow, and history check | [protocol.md](Files/Concept_Maps/protocol.md) |
 | `m3-demo.py` | M3: consolidated hard-coded 25-client correctness demo, saved-state checks, invariant checks, and `--no-lock` race mode | [m3_demo.md](Files/Concept_Maps/m3_demo.md) |
-| `data/load_test_board.json` | M3: the consolidated demo's board (30 test users, a 5-slot column) | [M3 concept map](#m3-concept-map) |
+| `load_test.py` | M3: the original 25-client load and correctness test; runs against a separately started server | [load_test.md](Files/Concept_Maps/load_test.md) |
+| `tests/test_load_test.py` | M3: 9 tests for the load test, including 25 real clients against the real threaded server | [load_test.md](Files/Concept_Maps/load_test.md) |
+| `data/load_test_board.json` | M3: the load test's board, used by `load_test.py` and `m3-demo.py` (30 test users, a 5-slot column) | [M3 concept map](#m3-concept-map) |
 | `web_demo.py` | M3: Python-rendered browser UI for board switching and normal client/server actions | [web_demo.md](Files/Concept_Maps/web_demo.md) |
 | `web/index.html`, `web/styles.css` | M3: separate HTML and CSS for the board UI; no browser JavaScript required | [web_demo.md](Files/Concept_Maps/web_demo.md) |
 | `tests/test_m3_demo.py`, `tests/test_web_demo.py` | M3: tests for invariant checks, rendered comments, themes, forms, and separate UI files | [m3_demo.md](Files/Concept_Maps/m3_demo.md), [web_demo.md](Files/Concept_Maps/web_demo.md) |
@@ -196,11 +207,13 @@ The consolidated demo was run against the final threaded server, 25 clients per 
 | Server | Command | Result |
 |---|---|---|
 | Locks on | `python m3-demo.py --runs 10` | **PASS 10 of 10 runs.** Every run: 1 claim succeeded, 24 rejected; 5 moves succeeded, 20 rejected; all checks PASS |
+| Locks on, separate server | `python server.py`, then `python load_test.py --runs 10` | **Invariant held in 10 of 10 runs.** 1 claim and 5 moves succeeded every run |
+| Locks off, separate server | `python server.py --no-lock`, then `python load_test.py --runs 10` | **Invariant broken in 10 of 10 runs** |
 | Locks off | `python m3-demo.py --runs 10 --no-lock` | **FAIL 10 of 10 runs.** A typical run: 15 clients were all told they won the same claim, and 25 moves were told "ok" although only 3 items ended up in the 5-slot stage (lost updates) |
 
 With the lock, the same claim has exactly one winner and the saved board matches every successful reply. Without it, threads read the same old board, all pass the rule check, and later saves overwrite earlier ones.
 
-`m3-demo.py` is the single presentation and correctness command for the final M3 behavior.
+`m3-demo.py` starts its own server, so it is the one-command presentation demo. `load_test.py` tests a server that is already running, the way real clients reach it. Both use the same board and the same two conflicts.
 
 ## M3 concept map
 
@@ -218,8 +231,12 @@ Organized by the six required M3 concepts (M3-R1 to M3-R6) in the project guide.
 | M3-R4 · Invariant still holds | m3-demo.py: 93-103, 182-191 | `check_invariant()` checks that no limited stage is over capacity and every item owner is a board member. |
 | M3-R4 · Counts and a clear PASS or FAIL | m3-demo.py: 146-169, 193-197 | Prints successful and rejected counts, every correctness check, and `Result: PASS` or `FAIL`. |
 | M3-R4 · Several runs, not one | m3-demo.py: 209-243 | Races are timing-dependent, so one PASS proves little. `--runs N` repeats the whole demo on a fresh board copy and `summarize()` reports `PASS x of N`. Results: 10 of 10 with locks, 0 of 10 without. |
+| M3-R4 · Load test against a running server | load_test.py: 116-146, 170-239 | Bhuvana's `load_test.py` is the original load and correctness test that `m3-demo.py` is based on. It connects to an already running `server.py` as 25 separate clients, waits at a `threading.Barrier` so all requests leave together, runs both conflicts, and compares the saved board with every reply, so a lost update fails. |
+| M3-R4 · Saved state and invariant checks | load_test.py: 153-163, 191-197, 230-237 | `check_board_rules()` checks every limited stage and every owner on the saved board; the claim and move checks compare the saved board with the clients' replies. |
+| M3-R4 · Counts, PASS or FAIL, repeated runs | load_test.py: 56-95, 256-289, 292-328 | Prints successes and rejections by error name and every check, repeats with `--runs N`, reports `Invariant held in x of N runs`, and exits 0 only on PASS. |
 | M3-R5 · Depth: reproducing the race | m3-demo.py: 116-118, 198-200; server.py: 195-205 | `python m3-demo.py --no-lock` disables board locks and runs the same conflicts. The output shows the unsafe result; timing determines how strongly the race appears. |
 | M3-R6 · Final README | README.md: M3 sections | Documents the run commands, design, critical sections, demo, load-test checks, and known limitations. |
+| Optional · Tests for the load test | tests/test_load_test.py: 1-127 | Unit tests for the counting and rule checks and the command line, plus 25 real clients against the real `GiraffeServer`, which must PASS twice and leave no temp files. |
 | Optional · Repeatable live demo | m3-demo.py: 1-247; web_demo.py: 1-264 | `m3-demo.py` is the consolidated terminal demo. `web_demo.py` is the live Python-rendered board UI with board switching and normal client/server actions. It automatically connects to a running `server.py`. |
 
 ### Critical sections
@@ -409,7 +426,8 @@ classDiagram
 | M2 `server.py` | Ayush Jain | ChatGPT helped draft the server and test request handling |
 | M2 `client.py`, `tests/test_client.py`, safe save in `board.py` | Prithvi Sunilkumar | Claude helped draft the code, tests and concept map |
 | M3 threaded server, per-board locks, protected critical sections, `--no-lock` | Ayush Jain | ChatGPT helped implement and verify the concurrency changes; reviewed and updated as needed by Ayush |
-| M3 `m3-demo.py` and browser board UI in `web_demo.py` | Ayush Jain | ChatGPT helped implement and debug the repeatable M3 demo and frontend; reviewed and updated as needed by Ayush |
+| M3 `load_test.py`, `tests/test_load_test.py`, `data/load_test_board.json`, load test design (the two conflicts, barrier start, saved-state checks) | Bhuvana Kanakam | Claude helped structure the code, tests and documentation |
+| M3 `m3-demo.py` (one-command version based on Bhuvana's `load_test.py`) and browser board UI in `web_demo.py` | Ayush Jain | ChatGPT helped implement and debug the repeatable M3 demo and frontend; reviewed and updated as needed by Ayush |
 | M3 `tests/test_m3_demo.py` and `tests/test_web_demo.py` | Ayush Jain | ChatGPT helped structure focused tests for the new demo and Python-rendered UI; reviewed and run by Ayush |
 | M3 `--runs` option and `summarize()` in `m3-demo.py`, per-save temp file in `board.py`, their tests, load test results, README run steps | Prithvi Sunilkumar | Claude helped draft the code, tests and README text; reviewed and run by Prithvi |
 | M3 final README updates | Ayush Jain / team | ChatGPT helped align the documentation with the final M3 implementation |
@@ -425,5 +443,6 @@ classDiagram
 - **M2 client.py, tests/test_client.py, safe save and client.md (Prithvi):** Claude helped draft the code, the tests and the documentation. Reviewed, run against a test server, and explainable by the author.
 - **M2 protocol.py, tests, README protocol section and the history check (Bhuvana):** Claude helped structure the code, the tests and the documentation. Reviewed, tested and explainable by the author.
 - **M3 threaded server, locks, `--no-lock`, `m3-demo.py`, and `web_demo.py` (Ayush):** ChatGPT helped implement and debug the code.
+- **M3 load_test.py, tests/test_load_test.py and load_test.md (Bhuvana):** Claude helped structure the code, the tests and the documentation. Reviewed, run against the final server with and without locks, and explainable by the author.
 - **M3 `--runs` in m3-demo.py, per-save temp file in board.py, tests and README results (Prithvi):** Claude helped draft the code, the tests and the documentation. Reviewed, run 10 times with and without locks, and explainable by the author.
 - **README and concept map consistency (Bhuvana, Ayush):** Claude and ChatGPT helped align the concept maps and README with the project guide's required concepts and checked the M3 line references against the code.

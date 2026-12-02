@@ -1,5 +1,7 @@
 # Giraffe
 
+**Final presentation slides (with the demo video):** https://docs.google.com/presentation/d/1CnqM0vLNBti8K6Hr65FXz_nfneBHZiWZMqB1d2Pdh6s/edit?usp=sharing
+
 Giraffe is a customizable board system for organizing software sprints, shared household chores, and referral requests. Members define workflow columns (stages), add items, claim ownership, move items between columns, and comment on items. The board checks its rules before applying any change: **each item has at most one owner, and no column ever holds more items than its limit.**
 
 The project was built in three milestones:
@@ -20,14 +22,15 @@ The project was built in three milestones:
 1. [How to run](#how-to-run)
 2. [Design overview](#design-overview)
 3. [Load test results](#load-test-results)
-4. [Protocol](#protocol)
-5. [M3 concept map](#m3-concept-map)
-6. [M2 concept map](#m2-concept-map)
-7. [M1 concept map](#m1-concept-map)
-8. [Class diagram](#class-diagram)
-9. [Files](#files)
-10. [Who built what](#who-built-what)
-11. [AI use](#ai-use)
+4. [Depth concept: reproducing the race](#depth-concept-reproducing-the-race)
+5. [Protocol](#protocol)
+6. [M3 concept map](#m3-concept-map)
+7. [M2 concept map](#m2-concept-map)
+8. [M1 concept map](#m1-concept-map)
+9. [Class diagram](#class-diagram)
+10. [Files](#files)
+11. [Who built what](#who-built-what)
+12. [AI use](#ai-use)
 
 ## How to run
 
@@ -122,7 +125,7 @@ Saving writes the JSON to a temporary file with its own unique name and swaps it
 | Locked block | Why it needs protection |
 |---|---|
 | `server.py: 74-77` (`get_board`) | A read must not overlap another request swapping in its updated board. Holding the board's lock makes every reply a complete, consistent snapshot. |
-| `server.py: 79-116` (copy, apply the change, check the reply size, save, swap in) | This is one read-modify-write. Without the lock, two threads copy the same old board, both pass the check (the item is free, the column has room), both are told "ok", and the later save overwrites the earlier one. Keeping it together gives exactly one winner and no lost updates. As a second safeguard, `Board.save()` gives every save its own temp file (`board.py: 336-343`), so two saves can never write into the same temp file. |
+| `server.py: 79-115` (copy, apply the change, check the reply size, save, swap in) | This is one read-modify-write. Without the lock, two threads copy the same old board, both pass the check (the item is free, the column has room), both are told "ok", and the later save overwrites the earlier one. Keeping it together gives exactly one winner and no lost updates. As a second safeguard, `Board.save()` gives every save its own temp file (`board.py: 336-343`), so two saves can never write into the same temp file. |
 
 `list_boards` needs no lock, because the set of boards never changes while the server runs. Deadlock is not possible: each request takes exactly one lock and never waits for a second.
 
@@ -146,6 +149,30 @@ Run against the final threaded server, 25 clients per conflict, 10 runs each way
 | Locks off | `python m3-demo.py --runs 10 --no-lock` | **FAIL 10 of 10 runs.** A typical run: 15 clients were all told they won the same claim, and 25 moves were told "ok" although only 3 items ended up in the 5-slot stage (lost updates) |
 
 With the lock, the same claim has exactly one winner and the saved board matches every successful reply. Without it, threads read the same old board, all pass the rule check, and later saves overwrite earlier ones. Checking the saved board, not only the replies, is what catches those lost updates.
+
+## Depth concept: reproducing the race
+
+We chose the guide's fourth depth option: **a flag that disables the lock, and runs showing the invariant breaking.**
+
+**What it is.** `python server.py --no-lock` and `python m3-demo.py --no-lock` replace every board lock with `contextlib.nullcontext()` (server.py: 195-205, m3-demo.py: 116-118). Nothing else changes: the same threads, the same `Board` rules, the same save with a temp file and `os.replace`. The server logs a warning that it is unsafe on purpose, and the flag exists only for this demonstration.
+
+**Why it fits Giraffe.** Our invariant is about two kinds of check-then-change: "is this item still unclaimed?" before a claim, and "does this column still have room?" before a move. Each check is correct on its own, and every rule in `Board` passes its unit tests. The only thing that can break the invariant is two requests overlapping between the check and the save. So the most convincing proof that the per-board lock is what keeps the board correct is to remove only the lock, keep everything else the same, and watch the invariant break. A queue, asyncio or multiprocessing would change the design without showing why the lock is needed. Turning the lock off shows it directly.
+
+**What it showed, and how many runs it took.** Races depend on timing and are not guaranteed to appear, so we ran the same 25-client load test 10 times each way (`--runs 10`) on a fresh copy of the board each run:
+
+| Lock | Runs that broke the invariant | What went wrong |
+|---|---|---|
+| Off (`--no-lock`) | **10 of 10**, starting with the first run | Many clients were all told they won the same claim (12 to 15 in a typical run, instead of 1), and up to 25 moves were told "ok" while only 3 to 4 items were actually saved in the 5-slot column (lost updates) |
+| On | **0 of 10** | Exactly 1 claim and exactly 5 moves succeeded in every run, and the saved board matched every reply |
+
+On our machines the race appeared on the first run every time, because all 25 clients wait at a `threading.Barrier` and send at the same instant (load_test.py: 116-146). Without the barrier, the clients would start one after another and the race could stay hidden.
+
+**Run it yourself:**
+
+```
+python m3-demo.py --runs 10 --no-lock   # PASS 0 of 10 runs, FAIL 10 of 10
+python m3-demo.py --runs 10             # PASS 10 of 10 runs, FAIL 0 of 10
+```
 
 ## Protocol
 
@@ -219,7 +246,7 @@ Organized by the six required M3 concepts (M3-R1 to M3-R6) in the project guide.
 |---|---|---|
 | M3-R1 · Concurrent server, a thread per client | server.py: 176-184 | `GiraffeServer` uses `ThreadingMixIn`, so each client connection is handled in its own thread. `daemon_threads` lets the process shut down cleanly, and `request_queue_size = 64` lets 25 clients connect at once. |
 | M3-R2 · Lock per board around each check-then-change | server.py: 51-63, 71-74 | `BoardStore` creates one `threading.Lock` for each loaded board. Different boards proceed independently, while requests for the same board take turns. |
-| M3-R2 · Critical sections and why each needs protection | server.py: 74-116 | The lock covers reading the board, copying it, applying the operation, checking the reply, saving, and swapping in the new board. Without one critical section, two clients could both pass a check against the same old state, causing duplicate claims or lost updates. See [Critical sections](#critical-sections). |
+| M3-R2 · Critical sections and why each needs protection | server.py: 74-115 | The lock covers reading the board, copying it, applying the operation, checking the reply, saving, and swapping in the new board. Without one critical section, two clients could both pass a check against the same old state, causing duplicate claims or lost updates. See [Critical sections](#critical-sections). |
 | M3-R3 · Saving under the lock, temp file then `os.replace` | server.py: 109-114; board.py: 306-348 | `updated.save()` runs while the lock is held and before the new board is published. `Board.save()` writes a temporary JSON file and replaces the real file in one step, so clients never see a half-applied update or half-written JSON. Each save gets its own temp file name from `tempfile.mkstemp` (board.py: 336-343), so two saves can never write into the same temp file, the crash Lecture 9 shows when a save runs outside the lock. |
 | M3-R4 · 20+ clients at the same moment | load_test.py: 116-146; m3-demo.py: 54-83 | Each of the 25 clients has its own TCP connection and thread and waits at a `threading.Barrier` until all are ready, so the requests really overlap. |
 | M3-R4 · Conflicting operations | load_test.py: 170-239; m3-demo.py: 131-169 | Test 1: 25 clients claim the same item, so exactly one may succeed. Test 2: 25 clients move different items into `Slots` (limit 5), so at most five may succeed. |
@@ -227,8 +254,8 @@ Organized by the six required M3 concepts (M3-R1 to M3-R6) in the project guide.
 | M3-R4 · Invariant still holds | load_test.py: 153-163; m3-demo.py: 93-103, 182-191 | `check_board_rules()` and `check_invariant()` check that no limited stage is over its limit and every owner is a board member. |
 | M3-R4 · Counts and a clear PASS or FAIL | load_test.py: 56-95, 256-289; m3-demo.py: 146-169, 193-197 | Prints successes and rejections by error name, every correctness check, and PASS or FAIL. |
 | M3-R4 · Several runs, not one | load_test.py: 292-328; m3-demo.py: 209-243 | Races depend on timing, so one PASS proves little. `--runs N` repeats the test on a fresh board and reports how many runs passed. Results: 10 of 10 with locks, 0 of 10 without. |
-| M3-R5 · Depth: reproducing the race | server.py: 195-205; m3-demo.py: 116-118, 198-200 | `--no-lock` replaces every board lock with `contextlib.nullcontext()` and logs a warning. Running the same load test against it shows duplicate winners and lost updates. |
-| M3-R6 · Final README | README.md | Run commands, design overview, critical sections, known limitations, protocol, results, concept maps, who built what and AI use. |
+| M3-R5 · Depth: reproducing the race | server.py: 195-205; m3-demo.py: 116-118, 198-200, 228-239 | `--no-lock` replaces every board lock with `contextlib.nullcontext()` and logs a warning; nothing else changes. It fits Giraffe because our invariant can only break when two requests overlap between a check and a save, so removing just the lock is the clearest proof that the lock keeps the board correct. With `--runs 10`, the invariant broke in 10 of 10 runs without the lock (from the first run) and held in 10 of 10 with it. See [Depth concept](#depth-concept-reproducing-the-race). |
+| M3-R6 · Final README | README.md | Slides link, run commands, design overview, critical sections, known limitations, load test results, depth concept, protocol, concept maps, who built what and AI use. |
 | Optional · Tests for the load test | tests/test_load_test.py: 1-127 | Unit tests for the counting, rule checks and command line, plus 25 real clients against the real `GiraffeServer`, which must PASS twice and leave no temp files. |
 | Optional · Tests for the demo and web view | tests/test_m3_demo.py; tests/test_web_demo.py | Check the invariant helper, the run summary, and the rendered board page. |
 | Optional · Browser view | web_demo.py: 1-280; web/ | A Python-rendered board page that talks to the running `server.py` through the same protocol. |

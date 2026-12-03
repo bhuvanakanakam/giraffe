@@ -1,6 +1,6 @@
 # Giraffe
 
-**Final presentation slides (with the demo video):** https://docs.google.com/presentation/d/1CnqM0vLNBti8K6Hr65FXz_nfneBHZiWZMqB1d2Pdh6s/edit?usp=sharing
+**Drive Link:** https://drive.google.com/drive/folders/19V1I15gNIKboDcfWgObn3jEGL1Yr4Cc8?usp=drive_link 
 
 Giraffe is a customizable board system for organizing software sprints, shared household chores, and referral requests. Members define workflow columns (stages), add items, claim ownership, move items between columns, and comment on items. The board checks its rules before applying any change: **each item has at most one owner, and no column ever holds more items than its limit.**
 
@@ -257,7 +257,7 @@ Organized by the six required M3 concepts (M3-R1 to M3-R6) in the project guide.
 | M3-R5 · Depth: reproducing the race | server.py: 195-205; load_test.py: 292-328 | `server.py --no-lock` disables the locks, while `load_test.py --runs N` repeats the same conflicts and records how often the invariant breaks. |
 | M3-R6 · Final README | README.md | Slides link, run commands, design overview, critical sections, known limitations, load test results, depth concept, protocol, concept maps, who built what and AI use. |
 | Optional · Tests for the load test and web view | tests/test_load_test.py; tests/test_web_demo.py | Check the load-test counting and rule checks, the command line, real clients, and the rendered board page. |
-| Optional · Browser view | web_demo.py: 1-280; web/ | A Python-rendered board page that talks to the running `server.py` through the same protocol. |
+| Optional · Browser view | web_demo.py: 1-289; web/ | A Python-rendered board page that talks to the running `server.py` through the same protocol. |
 
 Per-file detail: [server.md](Files/Concept_Maps/server.md), [load_test.md](Files/Concept_Maps/load_test.md), and [web_demo.md](Files/Concept_Maps/web_demo.md).
 
@@ -451,7 +451,7 @@ On the server side, `GiraffeServer` (a `ThreadingMixIn` TCP server) owns one `Bo
 | `tests/test_client.py` | 8 tests for the client and the safe save | [client.md](Files/Concept_Maps/client.md) |
 | `tests/test_server.py` | 3 tests for server state, TCP replies and logging | [server.md](Files/Concept_Maps/server.md) |
 | `tests/test_load_test.py` | 9 tests, including 25 real clients against the real threaded server | [load_test.md](Files/Concept_Maps/load_test.md) |
-| `tests/test_web_demo.py` | 3 tests for the rendered board page | [web_demo.md](Files/Concept_Maps/web_demo.md) |
+| `tests/test_web_demo.py` | 4 tests for the rendered board page and generated IDs | [web_demo.md](Files/Concept_Maps/web_demo.md) |
 | `Files/` | Per-file concept maps, the filled M0 form, the protocol and M3 checklists | |
 
 ## Who built what

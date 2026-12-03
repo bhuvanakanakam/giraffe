@@ -12,13 +12,14 @@ The browser UI is a thin Python frontend for the existing TCP server. It does no
 
 | Concept | Where | Why it is needed here |
 |---|---|---|
-| Connect to the real server | `web_demo.py:32-65, 238-264` | `ExternalBackend` opens a normal `GiraffeClient` connection to the running `server.py`, so the UI uses the same protocol and saved state as `client.py`. |
-| Server-rendered HTML | `web_demo.py:67-158`; `web/index.html` | `render_page()` gets boards and items from the server and fills the HTML template. No client-side JavaScript is required. |
+| Connect to the real server | `web_demo.py:31-64, 263-289` | `ExternalBackend` opens a normal `GiraffeClient` connection to the running `server.py`, so the UI uses the same protocol and saved state as `client.py`. |
+| Server-rendered HTML | `web_demo.py:66-151`; `web/index.html` | `render_page()` gets boards and items from the server and fills the HTML template. No client-side JavaScript is required. |
 | Separate visual styling | `web/styles.css` | CSS contains the Kanban layout, Giraffe palette, responsive layout, cards, form controls, and Light/Dark themes independently from the HTML and Python. |
-| Board switching | `web/index.html`; `web_demo.py:145-158` | A normal GET form selects a board. The selected board is loaded through `list_boards` and `get_board`. |
-| Normal board actions | `web/index.html`; `web_demo.py:189-232` | Claim, move, comment, and add-item forms submit regular POST requests. The Python handler forwards them to the server and renders the result. |
-| Visible comments | `web_demo.py:116-135` | `item_card()` renders each item's saved history inside an expandable updates section, so comments remain visible after refresh. |
-| Post/Redirect/Get | `web_demo.py:189-232` | After a form action, the handler returns a redirect to the board GET page. Refreshing never repeats the previous action or duplicates a comment. |
+| Board switching | `web/index.html`; `web_demo.py:66-120, 163-208` | A normal GET form selects a board. The selected board is loaded through `list_boards` and `get_board`. |
+| Normal board actions | `web/index.html`; `web_demo.py:211-260` | Claim, move, comment, and add-item forms submit regular POST requests. The Python handler forwards them to the server and renders the result. |
+| Generated task IDs | `web_demo.py:142-149, 214-231` | New browser tasks use the first unused `cN` ID, such as `c1`, `c2` or `c3`, instead of a browser-specific prefix. |
+| Visible comments | `web_demo.py:123-140` | `item_card()` renders each item's saved history inside an expandable updates section, so comments remain visible after refresh. |
+| Post/Redirect/Get | `web_demo.py:211-260` | After a form action, the handler returns a redirect to the board GET page. Refreshing never repeats the previous action or duplicates a comment. |
 | Branding assets | `assets/giraffe-icon.svg`, `assets/giraffe-wordmark.svg`, `assets/giraffe.svg` | The Python server serves the local icon, wordmark, and mascot assets used by the separate HTML/CSS UI. |
 
 ## Run commands

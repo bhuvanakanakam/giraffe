@@ -98,7 +98,7 @@ The page's look (in `web/styles.css`) was redesigned by Bhuvana to match the Gir
 python -m unittest discover tests
 ```
 
-44 tests: protocol (21), client and safe save (8), server (3), load test (9) and web view (3). The load test's tests include 25 real clients against the real threaded server.
+45 tests: protocol (21), client and safe save (8), server (3), load test (9) and web view (4). The load test's tests include 25 real clients against the real threaded server.
 
 ## Design overview
 
@@ -158,10 +158,10 @@ We chose the guide's fourth depth option: **a flag that disables the lock, and r
 
 **What it showed, and how many runs it took.** Races depend on timing and are not guaranteed to appear. We ran `python load_test.py --runs 10` against the server with locks on and again against `python server.py --no-lock`:
 
-| Lock | Runs that broke the invariant | What went wrong |
+| Lock | Runs that broke the invariant (of 10) | What happened |
 |---|---|---|
-| Off (`--no-lock`) | **10 runs** | The race broke the invariant during the repeated run set; clients received conflicting claim/move outcomes and some saves were lost. |
-| On | **10 runs** | Exactly 1 claim and exactly 5 moves succeeded in every run, and the saved board matched every reply. |
+| Off (`--no-lock`) | **10 of 10** | The race broke the invariant during the repeated run set; clients received conflicting claim/move outcomes and some saves were lost. |
+| On | **0 of 10** | Exactly 1 claim and exactly 5 moves succeeded in every run, and the saved board matched every reply. |
 
 The race appeared on the first run here because all 25 clients wait at a `threading.Barrier` and send at the same instant (load_test.py: 116-146). Without the barrier, the clients would start one after another and the race could stay hidden.
 

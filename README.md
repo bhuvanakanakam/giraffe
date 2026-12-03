@@ -90,6 +90,8 @@ python web_demo.py        # terminal 2, then open http://127.0.0.1:8000
 
 `web_demo.py` is a Python-rendered page that shows a board as columns and sends normal requests (claim, move, comment, add) to the running `server.py`, so its changes go to the real JSON files. It needs no browser JavaScript. `--port` picks another web port. It is a convenience view; the race demo stays in `load_test.py`.
 
+The page's look (in `web/styles.css`) was redesigned by Bhuvana to match the Giraffe brand: the Nunito font, the giraffe logo and wordmark in the header, a colored header for each column (Unclaimed, To Do, In Progress, Done), the four actions laid out as cards, and light and dark themes. Columns show `items/limit` when a column has a limit, and just the item count when it has none. The redesign is CSS only and changes no behavior.
+
 ### 6. Tests
 
 ```
@@ -469,6 +471,7 @@ On the server side, `GiraffeServer` (a `ThreadingMixIn` TCP server) owns one `Bo
 | M3 threaded server, per-board locks, protected critical sections, `--no-lock` | Ayush Jain | ChatGPT helped implement and verify the concurrency changes; reviewed and updated by Ayush |
 | M3 original `load_test.py`, `tests/test_load_test.py`, `data/load_test_board.json` test-board fixture, and load test design (the two conflicts, barrier start, saved-state checks) | Bhuvana Kanakam | Claude helped structure the code, tests and documentation |
 | M3 load-test integration and browser view in `web_demo.py` | Ayush Jain | ChatGPT helped implement and debug the concurrency demonstration and browser view; reviewed and updated by Ayush |
+| M3 browser view redesign (`web/styles.css`, column counts in `web_demo.py`) | Bhuvana Kanakam | Claude helped write the CSS; reviewed and tested in the browser by Bhuvana |
 | M3 `--runs` option and repeated-race results in `load_test.py`, per-save temp file in `board.py`, tests and README results | Prithvi Sunilkumar | Claude helped draft the code, tests and README text; reviewed and run by Prithvi |
 | M3 final README (structure, design overview, critical sections, limitations, line references) | Bhuvana Kanakam, Ayush Jain | Claude and ChatGPT helped align the documentation with the final code |
 | Concept maps | Each person wrote the map for their own code | As listed above |
@@ -483,6 +486,7 @@ On the server side, `GiraffeServer` (a `ThreadingMixIn` TCP server) owns one `Bo
 - **M2 client.py, tests/test_client.py, safe save and client.md (Prithvi):** Claude helped draft the code, the tests and the documentation. Reviewed, run against a test server, and explainable by the author.
 - **M2 protocol.py, tests, README protocol section and the history check (Bhuvana):** Claude helped structure the code, the tests and the documentation. Reviewed, tested and explainable by the author.
 - **M3 threaded server, locks, `--no-lock`, `load_test.py` and `web_demo.py` (Ayush):** ChatGPT helped implement and debug the code. Reviewed and explainable by the author.
+- **M3 browser view redesign, web/styles.css (Bhuvana):** Claude helped write the CSS. Reviewed, tested in the browser with every action, and explainable by the author.
 - **M3 load_test.py, tests/test_load_test.py and load_test.md (Bhuvana):** Claude helped structure the code, the tests and the documentation. Reviewed, run against the final server with and without locks, and explainable by the author.
 - **M3 `--runs` in load_test.py, per-save temp file in board.py, tests and results (Prithvi):** Claude helped draft the code, the tests and the documentation. Reviewed, run 10 times with and without locks, and explainable by the author.
 - **README and concept maps (Bhuvana, Ayush):** Claude and ChatGPT helped align the README and concept maps with the project guide's required concepts and checked every line reference against the final code.

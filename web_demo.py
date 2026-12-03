@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import html
 import json
-import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -140,6 +139,16 @@ def item_card(item: dict) -> str:
     )
 
 
+def next_task_id(backend: ExternalBackend, board_name: str) -> str:
+    """Return the first unused task-style ID on the selected board."""
+    board = backend.board(board_name)["data"]
+    used_ids = {item["item_id"] for item in board["items"]}
+    number = 1
+    while f"c{number}" in used_ids:
+        number += 1
+    return f"c{number}"
+
+
 class WebHandler(BaseHTTPRequestHandler):
     backend: ExternalBackend
 
@@ -214,7 +223,7 @@ class WebHandler(BaseHTTPRequestHandler):
                 if action == "add_item":
                     item = {
                         "kind": "task",
-                        "item_id": f"browser-task-{uuid.uuid4().hex[:8]}",
+                        "item_id": next_task_id(self.backend, board),
                         "title": body.pop("title"),
                         "points": 1,
                         "stage": body.pop("stage"),

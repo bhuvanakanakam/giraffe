@@ -46,6 +46,9 @@ class FakeBackend:
 
 
 class TestRenderedWebDemo(unittest.TestCase):
+    def test_next_task_id_uses_first_available_c_number(self):
+        self.assertEqual(web_demo.next_task_id(FakeBackend(), "Chores"), "c2")
+
     def test_renders_selected_board_and_visible_comment_history(self):
         page = web_demo.render_page(FakeBackend(), "Chores", theme="light")
 

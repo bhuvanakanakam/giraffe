@@ -85,11 +85,11 @@ def render_page(backend: ExternalBackend, board_name: str | None = None,
     columns = []
     for stage in board["stages"]:
         items = [item for item in board["items"] if item["stage"] == stage["name"]]
-        limit = "∞" if stage["limit"] is None else str(stage["limit"])
+        count = str(len(items)) if stage["limit"] is None else f'{len(items)}/{stage["limit"]}'
         cards = "".join(item_card(item) for item in items) or '<div class="muted">Empty</div>'
         columns.append(
             f'<section class="column"><h3>{html.escape(stage["name"])}'
-            f'<span class="column-count">{len(items)}/{limit}</span></h3>{cards}</section>'
+            f'<span class="column-count">{count}</span></h3>{cards}</section>'
         )
     done_stage = next((stage for stage in board["stages"]
                        if stage["name"].lower() == "done"), None)

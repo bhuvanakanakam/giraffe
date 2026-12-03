@@ -2,7 +2,7 @@
 
 **Written by:** Bhuvana Kanakam · **Due:** code Wed Dec 2 (check Gradescope), presentation Thu Dec 3, slides 9 AM Dec 3
 
-The load and correctness test is done: `m3-demo.py`. Run `python m3-demo.py`; it must print `Result: PASS`. Everything below was tried on test copies of `server.py` first, so it is known to work. Tick each box in your PR.
+The load and correctness test is done: `load_test.py`. Start `python server.py`, then run `python load_test.py`; it must print `Result: PASS`. Everything below was tried on test copies of `server.py` first, so it is known to work. Tick each box in your PR.
 
 ## server.py (Ayush): threads and locks
 
@@ -33,10 +33,10 @@ Run each of these and paste the last lines into the README "Load test results" s
 
 ```
 python server.py --no-lock          # terminal 1
-python m3-demo.py --no-lock         # terminal 2  ->  unsafe race demonstration
+python load_test.py --runs 10       # terminal 2  ->  unsafe race demonstration
 
 python server.py                    # terminal 1, locks on
-python m3-demo.py                   # terminal 2  ->  "Result: PASS"
+python load_test.py --runs 10       # terminal 2  ->  "Result: PASS"
 ```
 
 The guide says races don't always appear and asks how many runs it took, so report both numbers.

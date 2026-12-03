@@ -28,4 +28,4 @@ python server.py
 python web_demo.py
 ```
 
-Open `http://127.0.0.1:8000`. The UI is intentionally limited to normal client/server board flow; the concurrent race demonstration remains in `m3-demo.py`.
+Open `http://127.0.0.1:8000`. The UI is intentionally limited to normal client/server board flow; the concurrent race demonstration remains in `load_test.py`.

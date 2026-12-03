@@ -29,7 +29,7 @@
 |---|---|---|
 | Reproduce the race with `--no-lock` | server.py: 191–205 | The flag replaces each board lock with `contextlib.nullcontext()` and logs `Locks are OFF: this server is unsafe on purpose`. It makes the unsafe behavior available for the presentation without changing the normal locked default. |
 | Browser client UI | web/index.html; web/styles.css; web_demo.py: 40–264 | The browser UI automatically connects to a running `server.py` and sends the same protocol actions as `client.py` through standard HTML form submissions. It visualizes boards, switches between boards, displays comment history, and supports normal add, claim, move, and comment flows without client-side JavaScript. |
-| Repeatable multi-client demo | m3-demo.py: 1–216 | The consolidated terminal demo starts a temporary server, synchronizes 25 client threads with a barrier, tests conflicting claims and stage limits, checks saved state and the M0 invariant, and supports `--no-lock`. |
+| Repeatable multi-client demo | load_test.py: 116–328 | The load test synchronizes 25 client threads with a barrier, tests conflicting claims and stage limits, checks saved state and the M0 invariant, and supports repeated runs against the normal or `--no-lock` server. |
 
 ## Optional depth
 

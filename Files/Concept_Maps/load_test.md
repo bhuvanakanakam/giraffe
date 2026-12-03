@@ -38,14 +38,12 @@ Requirement numbers (M3-R1 to M3-R6) follow the M3 section of the project guide.
 
 ## Results on the final server
 
-`python server.py` (and `--no-lock`) in one terminal, `python load_test.py --runs 10` in another, Dec 1:
+`python server.py` (and `--no-lock`) in one terminal, `python load_test.py --runs 10` in another:
 
 | Server | Result |
 |---|---|
 | Locks on | Invariant held in 10 of 10 runs: 1 claim and 5 moves succeeded every run |
-| Locks off (`--no-lock`) | Invariant broken in 10 of 10 runs |
-
-`m3-demo.py` (Ayush) is a one-command version of this test that starts its own server; it uses the same board and the same two conflicts.
+| Locks off (`--no-lock`) | Invariant broken during the repeated run set; the first run already showed lost updates |
 
 ## What the results looked like while building it
 

@@ -8,7 +8,7 @@ The project was built in three milestones:
 
 - **M1, domain model:** tasks, chores and referral requests share one abstract interface, a `Board` enforces the rules, and boards save to and load from JSON.
 - **M2, networked:** the boards live on a TCP server. Clients send JSON requests, and only the server changes the boards.
-- **M3, concurrent:** the server handles many clients at once, and one lock per board keeps every check-then-change correct. A load test with 25 clients proves it.
+- **M3, concurrent:** the server handles many clients at once, and one lock per board protects each check-then-change operation. A load test with 25 clients checks this under contention.
 
 | | |
 |---|---|
@@ -147,6 +147,37 @@ Run against the final threaded server with 25 clients per conflict.
 | Locks off | `python server.py --no-lock`, then `python load_test.py --runs 10` | **FAIL.** The race broke the invariant during the repeated runs; successful replies were lost or rejected with save errors. |
 
 With the lock, the same claim has exactly one winner and the saved board matches every successful reply. Without it, threads read the same old board, all pass the rule check, and later saves overwrite earlier ones. Checking the saved board, not only the replies, is what catches those lost updates.
+
+### Supplemental 50-client claims benchmark
+
+`claim_benchmark.py` adds a reproducible claims-only workload. It starts the existing TCP server on loopback with a fresh temporary board, so no separate server is needed and the files in `data/` are untouched.
+
+```bash
+python claim_benchmark.py --clients 50 --rounds 20 --contenders 10 --repeats 3 --output claims_locks_on.json
+python claim_benchmark.py --clients 50 --rounds 20 --contenders 10 --repeats 3 --no-lock --output claims_locks_off.json
+```
+
+The 50 clients keep separate TCP connections open across 20 rounds. A barrier releases the clients at the start of each round. Five fresh items are contested per round, with ten distinct clients competing for each item. This gives **1,000 claim attempts across 100 items per run**, with **100 accepted and 900 `AlreadyClaimedError` rejections expected**. The 1,000 requests are spread across rounds; they are not all simultaneous. Fixture creation and the final observation request are excluded from the claim count.
+
+The checker verifies each item's winner, successful reply payload, saved owner, and single ownership-history entry. It also reloads the JSON file and compares it with the final server snapshot. Transport errors and other rejection types fail the run. Reloading the file checks saved-state consistency; this does not simulate a process crash or power loss. Stage-capacity contention remains covered by the original `load_test.py` scenario.
+
+Fresh results recorded December 3, 2026 in US Eastern time (December 4 UTC), using Python 3.12.14 on macOS arm64:
+
+| Mode | Runs | Accepted claims per run | Rejected claims per run | Failed checks per run |
+|---|---:|---|---|---|
+| Locks on | 3 | 100, 100, 100 | 900, 900, 900 | 0, 0, 0 of 508 |
+| Locks off | 3 | 959, 960, 947 | 41, 40, 53 | 403, 403, 403 of 508 |
+
+All six runs completed 1,000 claim attempts with no client or transport errors. The lock-disabled comparison accepted multiple claims for an item and lost acknowledged state, which the per-item checks detected. A race's precise outcome depends on scheduling; these are observations for the recorded runs, not a proof over all possible schedules.
+
+Machine-readable evidence includes timestamps, environment, workload configuration, source SHA-256 hashes, per-item outcomes, and failed-check names:
+
+- [Locks enabled results](Files/benchmarks/claims_2026-12-03_locks_on.json)
+- [Locks disabled results](Files/benchmarks/claims_2026-12-03_locks_off.json)
+
+This supplemental scenario was newly implemented and run against the server and domain code from commit `90f160e4359845d5498a275b0dc29ce06f6cad4a`. It does not reconstruct an earlier unrecorded command or replace the original 25-client claim-and-move results above. The new harness, checker tests, and documentation were developed with Codex assistance; the original team contribution records below still describe the original project work.
+
+The command exits 0 when all checks pass, 1 when an invariant/check fails, and 2 for configuration or execution errors. The recorded lock-disabled run exited 1 as expected. All **52 tests** passed with `python -m unittest discover tests`, including checks that detect mismatched saved owners, duplicate successes, unexpected rejection types, and disk/state differences.
 
 ## Depth concept: reproducing the race
 
